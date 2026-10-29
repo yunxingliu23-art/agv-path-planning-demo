@@ -13,12 +13,12 @@ def make_specs(pairs):
     return [AGVSpec(i,COLOR_AGV[i],start,goal) for i,(start,goal) in enumerate(pairs)]
 
 def opposing():
-    return make_specs([((2,19),(61,19)),((61,19),(2,19))])
+    return make_specs([((2,18),(61,18)),((61,18),(2,18))])
 
 def crossing():
-    return make_specs([((7,19),(45,19)),((22,4),(22,32))])
+    return make_specs([((13,18),(45,18)),((27,4),(27,33))])
 
 def branching():
-    return make_specs([((1,1),(30,32)),((1,3),(50,32)),((3,1),(61,42))])
+    return make_specs([((1,1),(30,34)),((1,3),(50,34)),((3,1),(63,41))])
 
 SCENARIOS = {'对向冲突':opposing,'十字交叉':crossing,'同区域分流':branching}

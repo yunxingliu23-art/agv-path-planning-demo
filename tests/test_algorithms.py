@@ -25,7 +25,7 @@ def test_dijkstra_astar_equal_cost(seed):
 
 def test_path_valid():
     for algorithm in [astar,dijkstra]:
-        assert_path(GridMap(),consume(algorithm(GridMap(),(1,1),(60,37))),(1,1),(60,37))
+        assert_path(GridMap(),consume(algorithm(GridMap(),(1,1),(63,41))),(1,1),(63,41))
 
 def test_no_path():
     grid = GridMap([])
@@ -53,7 +53,7 @@ def test_dstarlite_initial_equals_astar(seed):
 
 def test_dstarlite_dynamic_replan():
     grid = GridMap()
-    planner = DStarLite(grid,(1,1),(60,37))
+    planner = DStarLite(grid,(1,1),(63,41))
     result = consume(planner.initial_plan())
     blocked = result.path[10]
     _,path = planner.update_dynamic({blocked})
@@ -70,7 +70,7 @@ def test_dstarlite_dynamic_replan():
 
 def test_people_never_overlap():
     grid = GridMap()
-    agvs = {(1,1),(60,37)}
+    agvs = {(1,1),(63,41)}
     sim = PeopleSimulator(grid,20,random.Random(8),lambda:agvs,agvs)
     for _ in range(500):
         sim.step()

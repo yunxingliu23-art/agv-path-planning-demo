@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AGV 路径规划与协同演示</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=20261028c">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">AGV</div>
+    <div>
+      <h1>路径规划与协同演示</h1>
+      <p id="subtitle">64 × 48 栅格 · 照片比例通道</p>
+    </div>
+  </div>
+
+  <nav class="segmented" id="mode-tabs" aria-label="模式">
+    <button data-mode="single" class="active">单 AGV</button>
+    <button data-mode="multi">多 AGV</button>
+  </nav>
+
+  <nav class="algo-tabs" id="algo-tabs" aria-label="算法">
+    <button data-algo="dijkstra">Dijkstra</button>
+    <button data-algo="astar" class="active">A*</button>
+    <button data-algo="dstarlite">D* Lite</button>
+    <button data-algo="whca" disabled>WHCA*</button>
+  </nav>
+
+  <div class="top-actions">
+    <button id="btn-run" class="primary">▶ 运行</button>
+    <button id="btn-pause" disabled>⏸ 暂停</button>
+    <button id="btn-step" disabled>⏭ 单步</button>
+    <button id="btn-reset">↺ 重置</button>
+    <button id="btn-compare">对比</button>
+    <button id="btn-info">说明</button>
+    <button id="btn-fullscreen" title="全屏演示">⛶</button>
+  </div>
+</header>
+
+<main>
+  <section class="stage card">
+    <div class="stage-head">
+      <div class="stage-title">
+        <strong id="map-title">车间栅格</strong>
+        <span id="map-meta">64 列 × 48 行</span>
+      </div>
+      <div class="stage-tools">
+        <div class="tool-group" id="tool-group">
+          <button data-tool="browse" class="tool active">浏览</button>
+          <button data-tool="start" class="tool">设起点</button>
+          <button data-tool="goal" class="tool">设终点</button>
+          <button data-tool="paint" class="tool">画障碍</button>
+          <button data-tool="erase" class="tool">擦除</button>
+        </div>
+        <span class="sep"></span>
+        <select id="preset-select" title="预设地图">
+          <option value="teacher">老师地图</option>
+          <option value="dense">密集货架</option>
+          <option value="open">开阔场地</option>
+        </select>
+        <button id="btn-import">导入</button>
+        <button id="btn-export">导出</button>
+        <input type="file" id="file-input" accept="application/json,.json" hidden>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="map" aria-label="栅格地图"></canvas>
+      <div class="map-hint" id="map-hint">提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制</div>
+    </div>
+
+    <div class="legend">
+      <span><i class="sw road"></i>道路</span>
+      <span><i class="sw obstacle"></i>障碍</span>
+      <span><i class="sw closed"></i>已扩展</span>
+      <span><i class="sw open"></i>待扩展</span>
+      <span><i class="sw path"></i>路径</span>
+      <span><i class="sw person"></i>人员</span>
+      <span><i class="sw conflict"></i>冲突</span>
+    </div>
+
+    <div class="statusbar">
+      <span id="status-text">待开始</span>
+      <span id="toast" class="toast" role="status"></span>
+    </div>
+  </section>
+
+  <aside class="sidebar">
+    <section class="card" id="card-endpoints">
+      <h2>起终点</h2>
+      <div class="row">
+        <label for="start-input">起点（行,列）</label>
+        <input id="start-input" value="2,2" inputmode="numeric">
+        <button id="btn-set-start" class="mini">点选</button>
+      </div>
+      <div class="row">
+        <label for="goal-input">终点（行,列）</label>
+        <input id="goal-input" value="38,61" inputmode="numeric">
+        <button id="btn-set-goal" class="mini">点选</button>
+      </div>
+      <p class="hint">坐标从 1 开始，可输入 <code>2,2</code>、<code>(2,2)</code> 或 <code>2 2</code>。</p>
+    </section>
+
+    <section class="card" id="card-people">
+      <h2>人员</h2>
+      <div class="row spread">
+        <label class="switch"><input type="checkbox" id="people-enabled" checked> 启用人员</label>
+        <span id="people-count-label" class="pill">5 人</span>
+      </div>
+      <input type="range" id="people-count" min="0" max="20" value="5">
+      <div class="row">
+        <label for="people-period">移动速度</label>
+        <select id="people-period">
+          <option value="3">慢（3 tick/格）</option>
+          <option value="2" selected>正常（2 tick/格）</option>
+          <option value="1">快（1 tick/格）</option>
+        </select>
+        <button id="btn-shuffle" class="mini">换一批</button>
+      </div>
+      <p class="hint">人员随机走动，不穿障碍；AGV 会避让，D* Lite 会动态修复路径。</p>
+    </section>
+
+    <section class="card" id="card-agv" hidden>
+      <h2>多 AGV</h2>
+      <div class="agv-head">
+        <span>颜色</span><span>起点（行,列）</span><span>终点（行,列）</span><span></span>
+      </div>
+      <div id="agv-rows"></div>
+      <div class="row wrap">
+        <button id="btn-add-agv" class="mini">+ 添加</button>
+        <button data-scenario="对向冲突" class="mini">对向冲突</button>
+        <button data-scenario="十字交叉" class="mini">十字交叉</button>
+        <button data-scenario="同区域分流" class="mini">同区域分流</button>
+      </div>
+      <label class="switch"><input type="checkbox" id="independent"> 独立规划（对照，会冲突）</label>
+      <p class="hint">最多 5 台；起点不能完全相同，终点不能重复。</p>
+    </section>
+
+    <section class="card" id="card-playback">
+      <h2>播放</h2>
+      <div class="row">
+        <label for="search-speed">搜索速度</label>
+        <input type="range" id="search-speed" min="10" max="2000" step="10" value="300">
+        <span id="search-speed-label" class="pill">300 /秒</span>
+      </div>
+      <div class="row">
+        <label for="exec-speed">执行速度</label>
+        <input type="range" id="exec-speed" min="1" max="30" value="6">
+        <span id="exec-speed-label" class="pill">6 /秒</span>
+      </div>
+      <input type="range" id="timeline" min="0" max="0" value="0" disabled>
+      <div class="row spread">
+        <span id="phase-label" class="muted">待开始</span>
+        <span id="time-label" class="muted">0 / 0</span>
+      </div>
+      <p class="hint">执行阶段可拖动时间轴回看；空格暂停/继续，N 单步，R 重置。</p>
+    </section>
+
+    <section class="card" id="card-metrics">
+      <h2>实时指标</h2>
+      <div id="metrics" class="metrics"><p class="muted">点击“运行”后显示指标</p></div>
+    </section>
+
+    <section class="card" id="card-toggles">
+      <h2>显示</h2>
+      <label class="switch"><input type="checkbox" id="show-tree"> 搜索树箭头</label>
+      <label class="switch"><input type="checkbox" id="show-safety" checked> AGV 安全圈</label>
+      <label class="switch"><input type="checkbox" id="show-trail" checked> AGV 轨迹</label>
+    </section>
+  </aside>
+</main>
+
+<div class="modal" id="modal-compare" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><h2>算法对比</h2><button data-close="modal-compare">×</button></div>
+    <div id="compare-body" class="modal-body"></div>
+  </div>
+</div>
+
+<div class="modal" id="modal-info" hidden>
+  <div class="modal-card wide">
+    <div class="modal-head"><h2>算法说明</h2><button data-close="modal-info">×</button></div>
+    <div id="info-body" class="modal-body"></div>
+  </div>
+</div>
+
+<script src="app.js?v=20261028c"></script>
+</body>
+</html>

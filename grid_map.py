@@ -2,38 +2,43 @@
 import random
 from collections import deque
 from math import inf
-from config import COLS, ROWS, DIRECTIONS, SEED
+from config import COLS, ROWS, DIRECTIONS, SEED, DEFAULT_GOAL_CELL
 
 DEFAULT_OBSTACLES = [
-    (5,5,19,16),    # 左上大块
-    (5,22,19,31),   # 左中大块
-    (5,33,24,42),   # 左下大块
-    (25,5,45,16),   # 顶部中间宽块（照片里是一整块，不是两块）
-    (25,22,32,31),  # 中左
-    (25,33,32,42),  # 底左，与左下大块相邻
-    (38,22,45,31),  # 中右
-    (38,33,45,42),  # 底中
-    (51,5,58,16),   # 右上
-    (51,22,58,31),  # 右中
-    (51,33,58,42),  # 右下
-    (25,43,58,47),  # 底部横带
+    (2, 3, 25, 16),    # 左上大块
+    (29, 3, 48, 16),   # 顶部中间宽块
+    (52, 3, 63, 16),   # 右上大块（贴右边界）
+    (2, 20, 25, 33),   # 中左大块
+    (29, 20, 38, 33),  # 中中左
+    (42, 20, 51, 33),  # 中中右
+    (55, 20, 63, 33),  # 中右（贴右边界）
+    (0, 36, 30, 43),   # 左下大块（贴左边界）
+    (33, 36, 41, 43),  # 底中左
+    (44, 36, 52, 43),  # 底中右
+    (55, 36, 62, 43),  # 右下
+    (31, 45, 63, 47),  # 底部横带（贴右下边界）
 ]
 
 class GridMap:
     COLS, ROWS = COLS, ROWS
 
-    def __init__(self, obstacles=None):
+    def __init__(self, obstacles=None, cols=None, rows=None):
+        self.COLS = COLS if cols is None else int(cols)
+        self.ROWS = ROWS if rows is None else int(rows)
         self.blocked = set()
         self.revision = 0
         for x1,y1,x2,y2 in DEFAULT_OBSTACLES if obstacles is None else obstacles:
-            self.blocked.update((x,y) for x in range(x1,x2+1) for y in range(y1,y2+1))
+            self.blocked.update((x,y) for x in range(x1,x2+1) for y in range(y1,y2+1)
+                                if 0<=x<self.COLS and 0<=y<self.ROWS)
 
     def reset_default(self):
-        self.blocked = GridMap().blocked
+        default = GridMap()
+        self.COLS, self.ROWS = default.COLS, default.ROWS
+        self.blocked = default.blocked
         self.revision += 1
 
     def clone(self):
-        result = GridMap([])
+        result = GridMap([], self.COLS, self.ROWS)
         result.blocked = self.blocked.copy()
         return result
 
@@ -81,12 +86,12 @@ def build_preset(name):
         while True:
             rng, grid = random.Random(seed), GridMap([])
             grid.blocked = {(x,y) for y in range(48) for x in range(64) if rng.random() < .15}
-            grid.blocked.difference_update({(1,1),(60,37)})
-            if (60,37) in component(grid,(1,1)):
+            grid.blocked.difference_update({(1,1),DEFAULT_GOAL_CELL})
+            if DEFAULT_GOAL_CELL in component(grid,(1,1)):
                 break
             seed += 1
     else:
         raise ValueError('未知地图预设')
-    grid.blocked.difference_update({(1,1),(60,37)})
-    assert (60,37) in component(grid,(1,1))
+    grid.blocked.difference_update({(1,1),DEFAULT_GOAL_CELL})
+    assert DEFAULT_GOAL_CELL in component(grid,(1,1))
     return grid

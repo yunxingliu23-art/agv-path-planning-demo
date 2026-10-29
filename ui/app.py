@@ -57,7 +57,7 @@ class App:
         pygame.display.set_caption('AGV 栅格路径规划与多车协同演示系统')
         self.grid,self.preset,self.running = GridMap(),'teacher',True
         self.mode,self.algorithm = Mode.SINGLE,'A*'
-        self.start,self.goal = (1,1),(60,37)
+        self.start,self.goal = DEFAULT_START_CELL,DEFAULT_GOAL_CELL
         self.edit_mode,self.modal,self.focused = None,None,None
         self.comparison,self.comparison_job = [],None
         self.info_scroll,self.info_max_scroll = 0,0
@@ -80,7 +80,7 @@ class App:
         for i,name in enumerate(['Dijkstra','A*','D* Lite','WHCA*']):
             self.button(name,(680+i%2*256,96+i//2*40,240,32),name,lambda n=name:self.set_algorithm(n))
         self.start_input = TextInput((816,180,140,30),'2,2')
-        self.goal_input = TextInput((816,216,140,30),'38,61')
+        self.goal_input = TextInput((816,216,140,30),display_coord(DEFAULT_GOAL_CELL))
         self.inputs = [self.start_input,self.goal_input]
         for key,y,text in [('start',180,'点击设置起点'),('goal',216,'点击设置终点')]:
             self.button(key,(968,y,212,30),text,lambda k=key:self.set_edit(k))
@@ -641,7 +641,7 @@ class App:
             widget.draw(self.screen,load_font(14))
         if self.mode==Mode.SINGLE:
             label(self.screen,'场景说明',(696,308),18)
-            for i,text in enumerate(['蓝色道路 / 红色货架','上、右、下、左四邻域','默认 A → B：95 步','Dijkstra：逐层扩展','A*：曼哈顿启发搜索','中文测试：智能制造']):
+            for i,text in enumerate(['蓝色道路 / 红色货架','上、右、下、左四邻域','默认 A → B：102 步','Dijkstra：逐层扩展','A*：曼哈顿启发搜索','中文测试：智能制造']):
                 label(self.screen,text,(696,344+i*26),14)
         else:
             label(self.screen,'车    起点(行,列)    终点(行,列)',(684,330),12)
