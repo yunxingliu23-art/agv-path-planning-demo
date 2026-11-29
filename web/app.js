@@ -1241,6 +1241,26 @@
       if (!document.fullscreenElement) document.documentElement.requestFullscreen();
       else document.exitFullscreen();
     });
+    $('#btn-3d').addEventListener('click', () => {
+      const payload = {
+        cols: S.cols,
+        rows: S.rows,
+        blocked: [...S.blocked].map(parseKey),
+        start: S.start,
+        goal: S.goal,
+        people: { ...S.people },
+        agents: S.agents.map((agent) => ({ start: agent.start, goal: agent.goal })),
+        mode: S.mode,
+        algorithm: S.algorithm,
+        independent: S.independent,
+      };
+      try {
+        localStorage.setItem('agv3d', JSON.stringify(payload));
+      } catch (error) {
+        console.warn('写入 3D 地图数据失败', error);
+      }
+      window.location.href = '/3d/';
+    });
 
     $('#btn-set-start').addEventListener('click', () => setTool('start'));
     $('#btn-set-goal').addEventListener('click', () => setTool('goal'));

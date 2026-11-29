@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AGV 路径规划 · 3D 演示</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css?v=20261030b">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">3D</div>
+    <div>
+      <h1>AGV 路径规划 · 3D</h1>
+      <p id="subtitle">64 × 48 栅格</p>
+    </div>
+  </div>
+  <nav class="algo-tabs" id="algo-tabs">
+    <button data-algo="dijkstra">Dijkstra</button>
+    <button data-algo="astar" class="active">A*</button>
+    <button data-algo="dstarlite">D* Lite</button>
+    <button data-algo="whca" disabled>WHCA*</button>
+  </nav>
+  <div class="top-actions">
+    <button id="btn-run" class="primary">▶ 运行</button>
+    <button id="btn-pause" disabled>⏸ 暂停</button>
+    <button id="btn-step" disabled>⏭ 单步</button>
+    <button id="btn-reset">↺ 重置</button>
+    <button id="btn-camera">⌖ 视角</button>
+    <a class="link-btn" href="/">返回 2D 编辑</a>
+    <button id="btn-fullscreen" title="全屏">⛶</button>
+  </div>
+</header>
+
+<main>
+  <section class="stage">
+    <div id="scene"></div>
+    <div class="legend">
+      <span><i class="sw road"></i>地面</span>
+      <span><i class="sw obstacle"></i>货架</span>
+      <span><i class="sw search"></i>搜索</span>
+      <span><i class="sw path"></i>路径</span>
+      <span><i class="sw person"></i>人员</span>
+      <span><i class="sw conflict"></i>冲突</span>
+    </div>
+    <div class="statusbar">
+      <span id="status-text">待开始</span>
+      <span id="toast" class="toast" role="status"></span>
+    </div>
+  </section>
+
+  <aside class="sidebar">
+    <section class="card">
+      <h2>起终点</h2>
+      <div class="row">
+        <label for="start-input">起点（行,列）</label>
+        <input id="start-input" value="2,2" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label for="goal-input">终点（行,列）</label>
+        <input id="goal-input" value="42,64" inputmode="numeric">
+      </div>
+      <p class="hint">3D 页只读展示；改地图请回 2D 页编辑后点“3D 演示”。</p>
+    </section>
+
+    <section class="card">
+      <h2>模式与算法</h2>
+      <div class="mode-row">
+        <button id="mode-single" data-mode="single" class="active">单 AGV</button>
+        <button id="mode-multi" data-mode="multi">多 AGV</button>
+      </div>
+      <div id="multi-box" hidden>
+        <label class="switch"><input type="checkbox" id="independent"> 独立规划（对照，会冲突）</label>
+        <div class="row wrap">
+          <button data-scenario="对向冲突">对向冲突</button>
+          <button data-scenario="十字交叉">十字交叉</button>
+          <button data-scenario="同区域分流">同区域分流</button>
+        </div>
+        <ul id="agent-list" class="agent-list"></ul>
+        <p class="hint">多车起终点在 2D 页编辑；这里只加载预设。</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>人员</h2>
+      <label class="switch"><input type="checkbox" id="people-enabled" checked> 启用人员</label>
+      <div class="row">
+        <label for="people-count">数量</label>
+        <input type="range" id="people-count" min="0" max="20" value="5">
+        <span id="people-label" class="pill">5</span>
+      </div>
+      <div class="row">
+        <label for="people-period">速度</label>
+        <select id="people-period">
+          <option value="3">慢（3 tick/格）</option>
+          <option value="2" selected>正常（2 tick/格）</option>
+          <option value="1">快（1 tick/格）</option>
+        </select>
+      </div>
+      <p class="hint">人员先移动，AGV 再规划；D* Lite 会绕行，静态算法会等待。</p>
+    </section>
+
+    <section class="card">
+      <h2>播放</h2>
+      <div class="row">
+        <label for="search-speed">搜索速度</label>
+        <input type="range" id="search-speed" min="10" max="2000" step="10" value="800">
+        <span id="search-speed-label" class="pill">800 /秒</span>
+      </div>
+      <div class="row">
+        <label for="exec-speed">执行速度</label>
+        <input type="range" id="exec-speed" min="1" max="30" value="8">
+        <span id="exec-speed-label" class="pill">8 /秒</span>
+      </div>
+      <input type="range" id="timeline" min="0" max="0" value="0" disabled>
+      <div class="row spread">
+        <span id="phase-label" class="muted">待开始</span>
+        <span id="time-label" class="muted">0 / 0</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>实时指标</h2>
+      <div id="metrics" class="metrics"><p class="muted">点击“运行”后显示指标</p></div>
+    </section>
+
+    <section class="card">
+      <h2>显示</h2>
+      <label class="switch"><input type="checkbox" id="show-safety" checked> AGV 安全圈</label>
+      <label class="switch"><input type="checkbox" id="show-trail" checked> AGV 轨迹</label>
+      <label class="switch"><input type="checkbox" id="show-search" checked> 搜索热力</label>
+      <p class="hint">左键旋转，滚轮缩放，右键平移。点“视角”重置相机。</p>
+    </section>
+  </aside>
+</main>
+
+<script type="module" src="viewer.js?v=20261030c"></script>
+</body>
+</html>
