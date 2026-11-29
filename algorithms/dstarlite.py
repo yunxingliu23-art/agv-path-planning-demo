@@ -56,6 +56,7 @@ class DStarLite:
             if (k1,k2) < self.calculate_key(u):
                 self.insert(u)
                 continue
+            previous_g, rhs = self.g[u], self.rhs[u]
             if self.g[u] > self.rhs[u]:
                 self.g[u] = self.rhs[u]
                 affected = self.grid.neighbors(*u)
@@ -68,7 +69,10 @@ class DStarLite:
                 self.repair_expanded += 1
             else:
                 self.expanded += 1
-            yield SearchEvent('expand',*u,g=self.g[u],data={'expanded':self.expanded,'peak_open':self.peak_open,'repair':self.initialized})
+            yield SearchEvent('expand', *u, g=self.g[u], data={
+                'expanded': self.expanded, 'peak_open': self.peak_open, 'repair': self.initialized,
+                'previous_g': previous_g, 'rhs': rhs, 'key': (k1, k2), 'km': self.km,
+            })
 
     def extract_path(self):
         if not self.grid.is_free(*self.s_start) or self.s_start in self.blocked or self.g[self.s_start] == inf:
@@ -134,7 +138,10 @@ class DStarLite:
         self.replans += 1
         path = self.extract_path()
         self.result = self.make_result(path)
-        yield SearchEvent('replan',data={'old_path':old_path,'new_path':path,'reason':reason,'result':self.result})
+        yield SearchEvent('replan', data={
+            'old_path': old_path, 'new_path': path, 'reason': reason, 'result': self.result,
+            'added': sorted(added), 'removed': sorted(removed), 'km': self.km,
+        })
 
     def update_dynamic(self,new_blocked):
         old_path = self.extract_path()

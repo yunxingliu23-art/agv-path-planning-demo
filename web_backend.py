@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import web_runner
-from config import SEED
+from config import DEFAULT_GOAL_CELL, DEFAULT_START_CELL, SEED
 
 WEB_DIR = Path(__file__).resolve().parent / 'web'
 
@@ -39,8 +39,8 @@ class RunReq(BaseModel):
     cols: int = 64
     rows: int = 48
     blocked: list[list[int]] = Field(default_factory=list)
-    start: list[int] = Field(default_factory=lambda: [1, 1])
-    goal: list[int] = Field(default_factory=lambda: [63, 41])
+    start: list[int] = Field(default_factory=lambda: list(DEFAULT_START_CELL))
+    goal: list[int] = Field(default_factory=lambda: list(DEFAULT_GOAL_CELL))
     people: PeopleCfg = Field(default_factory=PeopleCfg)
     agents: list[AgentCfg] = Field(default_factory=list)
     independent: bool = False
@@ -50,8 +50,8 @@ class CompareReq(BaseModel):
     cols: int = 64
     rows: int = 48
     blocked: list[list[int]] = Field(default_factory=list)
-    start: list[int] = Field(default_factory=lambda: [1, 1])
-    goal: list[int] = Field(default_factory=lambda: [63, 41])
+    start: list[int] = Field(default_factory=lambda: list(DEFAULT_START_CELL))
+    goal: list[int] = Field(default_factory=lambda: list(DEFAULT_GOAL_CELL))
 
 
 @app.get('/api/health')

@@ -1,15 +1,28 @@
 @echo off
-chcp 65001 >nul
-cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
-    echo 未找到 .venv，请先按 README.md 的“环境安装与启动”安装依赖。
-    pause
-    exit /b 1
-)
-".venv\Scripts\python.exe" -c "import fastapi, uvicorn" >nul 2>nul
-if errorlevel 1 (
-    echo 正在安装 Web 依赖，请稍候...
-    ".venv\Scripts\python.exe" -m pip install -r requirements.txt
-)
-".venv\Scripts\python.exe" web_server.py
+setlocal
+pushd "%~dp0" || goto :failed
+set "PYTHON=.venv\Scripts\python.exe"
+if not exist "%PYTHON%" goto :missing
+"%PYTHON%" --version >nul 2>nul || goto :broken
+"%PYTHON%" -c "import fastapi, uvicorn" >nul 2>nul
+if not errorlevel 1 goto :start
+echo Installing Web dependencies...
+"%PYTHON%" -m pip install -r requirements.txt || goto :failed
+
+:start
+echo AGV Web demo: http://127.0.0.1:8000/
+"%PYTHON%" web_server.py || goto :failed
+popd
+exit /b 0
+
+:missing
+echo Python environment .venv was not found. See README.md for setup.
+goto :failed
+
+:broken
+echo Python in .venv could not start. Recreate the environment using README.md.
+
+:failed
+echo Web demo could not start. See the message above.
 pause
+exit /b 1

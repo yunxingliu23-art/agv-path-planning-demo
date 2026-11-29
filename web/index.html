@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划与协同演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261028c">
+  <link rel="stylesheet" href="style.css?v=teacher-map">
+  <link rel="stylesheet" href="workspace.css?v=fit-1">
+  <link rel="stylesheet" href="algorithm-lens.css?v=trace-1">
 </head>
 <body>
 <header class="topbar">
@@ -70,8 +72,8 @@
 
     <div class="canvas-wrap">
       <canvas id="map" aria-label="栅格地图"></canvas>
-      <div class="map-hint" id="map-hint">提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制</div>
     </div>
+    <div class="map-hint" id="map-hint">提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制</div>
 
     <div class="legend">
       <span><i class="sw road"></i>道路</span>
@@ -89,7 +91,8 @@
     </div>
   </section>
 
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="仿真设置" tabindex="0">
+    <details class="card algorithm-lens" id="algorithm-lens" open></details>
     <section class="card" id="card-endpoints">
       <h2>起终点</h2>
       <div class="row">
@@ -99,7 +102,7 @@
       </div>
       <div class="row">
         <label for="goal-input">终点（行,列）</label>
-        <input id="goal-input" value="38,61" inputmode="numeric">
+        <input id="goal-input" value="43,63" inputmode="numeric">
         <button id="btn-set-goal" class="mini">点选</button>
       </div>
       <p class="hint">坐标从 1 开始，可输入 <code>2,2</code>、<code>(2,2)</code> 或 <code>2 2</code>。</p>
@@ -188,6 +191,7 @@
   </div>
 </div>
 
-<script src="app.js?v=20261030a"></script>
+<script src="algorithm-lens.js?v=trace-1"></script>
+<script src="app.js?v=teacher-map"></script>
 </body>
 </html>

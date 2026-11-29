@@ -19,7 +19,6 @@
 
 html, body {
   margin: 0;
-  min-height: 100%;
   background: var(--bg);
   color: var(--ink);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
@@ -72,8 +71,6 @@ input[type="range"] {
 }
 
 .topbar {
-  position: sticky;
-  top: 0;
   z-index: 20;
   display: flex;
   align-items: center;
@@ -174,14 +171,6 @@ input[type="range"] {
   color: #fff;
 }
 
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 16px;
-  padding: 16px;
-  align-items: start;
-}
-
 .card {
   background: var(--card);
   border-radius: var(--radius);
@@ -189,7 +178,10 @@ main {
   padding: 14px;
 }
 
-.stage { min-width: 0; }
+.stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+}
 
 .stage-head {
   display: flex;
@@ -215,6 +207,7 @@ main {
 }
 .tool-group {
   display: inline-flex;
+  flex-wrap: wrap;
   padding: 3px;
   gap: 3px;
   background: #f1f5f9;
@@ -236,30 +229,28 @@ main {
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 2px; }
 
 .canvas-wrap {
-  position: relative;
-  background: #5B9BD5;
+  --map-ratio: 1.3333333;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  min-block-size: 0;
+  background: #e7eef7;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid #cfdae8;
 }
 #map {
   display: block;
-  width: 100%;
+  width: min(100cqw, calc(100cqh * var(--map-ratio)));
   height: auto;
+  aspect-ratio: var(--map-ratio);
   cursor: crosshair;
-  touch-action: none;
 }
+#map.painting { touch-action: none; }
 .map-hint {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  max-width: calc(100% - 20px);
-  padding: 5px 9px;
-  border-radius: 7px;
-  background: rgba(18,38,63,.72);
-  color: #eaf2ff;
+  margin-top: 8px;
+  color: var(--muted);
   font-size: 11px;
-  pointer-events: none;
 }
 
 .legend {
@@ -280,7 +271,7 @@ main {
   border: 1px solid rgba(0,0,0,.08);
 }
 .sw.road { background: #5B9BD5; }
-.sw.obstacle { background: #C0504D; }
+.sw.obstacle { background: #BA713A; }
 .sw.closed { background: #F6B26B; }
 .sw.open { background: #A2E8E0; }
 .sw.path { background: #1E6B1E; }
@@ -317,9 +308,6 @@ main {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: calc(100vh - 96px);
-  overflow: auto;
-  padding-right: 2px;
 }
 .sidebar .card { padding: 13px 14px; }
 .sidebar h2 {
@@ -422,23 +410,26 @@ main {
 .metric small { font-size: 10px; color: var(--muted); margin-left: 2px; }
 
 .modal {
+  --modal-gutter: clamp(8px, 2vw, 20px);
   position: fixed;
   inset: 0;
   z-index: 50;
   background: rgba(9, 18, 32, .58);
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: var(--modal-gutter);
 }
 .modal-card {
-  width: min(920px, 96vw);
-  max-height: 88vh;
+  width: min(920px, 100%);
+  min-width: 0;
+  max-height: calc(100dvh - 2 * var(--modal-gutter));
   overflow: auto;
+  overscroll-behavior: contain;
   background: #fff;
   border-radius: 16px;
   box-shadow: 0 24px 80px rgba(0,0,0,.3);
 }
-.modal-card.wide { width: min(980px, 96vw); }
+.modal-card.wide { width: min(980px, 100%); }
 .modal-head {
   position: sticky;
   top: 0;
@@ -512,14 +503,12 @@ td { font-size: 13px; }
 .info-card code { background: #eef2f7; padding: 1px 4px; border-radius: 4px; }
 .refs { margin-top: 14px; color: #42526b; font-size: 12px; line-height: 1.8; }
 
-@media (max-width: 1120px) {
-  main { grid-template-columns: 1fr; }
-  .sidebar { max-height: none; overflow: visible; }
-  .topbar { gap: 10px; }
+@media (max-width: 880px), (max-height: 540px) {
+  .stage { grid-template-rows: auto auto auto auto auto; }
+  .canvas-wrap { block-size: clamp(180px, 62dvh, 600px); }
   .brand { min-width: 0; }
 }
 @media (max-width: 720px) {
-  .brand p, .algo-tabs { display: none; }
   .top-actions { width: 100%; }
   .top-actions button { flex: 1 1 auto; }
   .stage-head { align-items: flex-start; }

@@ -16,18 +16,11 @@
 * { box-sizing: border-box; }
 
 html, body {
-  height: 100%;
   margin: 0;
-  overflow: hidden;
   background: var(--bg);
   color: var(--ink);
   font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
   font-size: 13px;
-}
-
-body {
-  display: flex;
-  flex-direction: column;
 }
 
 button, input, select { font: inherit; color: inherit; }
@@ -114,36 +107,47 @@ input:focus, select:focus, button:focus-visible {
   font-size: 13px;
 }
 
-main {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 330px;
-  gap: 12px;
-  padding: 12px;
-}
-
 .stage {
   position: relative;
-  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
   border-radius: 14px;
   overflow: hidden;
   background: #0b1726;
   box-shadow: var(--shadow);
   border: 1px solid #1d3552;
 }
-#scene { position: absolute; inset: 0; }
-#scene canvas { display: block; }
+#scene { min-width: 0; min-height: 0; overflow: hidden; }
+#scene canvas { display: block; width: 100%; height: 100%; }
+
+.view-controls {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid #46617a;
+  border-radius: 10px;
+  background: rgba(11, 23, 38, .86);
+  color: #eaf2ff;
+}
+.view-controls button, .view-controls select {
+  border: 1px solid transparent;
+  background: #1d3552;
+  color: inherit;
+}
+.view-controls button:hover, .view-controls button[aria-pressed="true"] {
+  background: #2b5076;
+  border-color: #749bc0;
+}
+.view-controls :focus-visible { outline-color: #95caff; }
 
 .legend {
-  position: absolute;
-  left: 12px;
-  bottom: 44px;
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   padding: 6px 10px;
-  border-radius: 9px;
   background: rgba(10, 23, 38, .72);
   color: #dbeafe;
   font-size: 11px;
@@ -152,17 +156,15 @@ main {
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
 .sw.road { background: #2f5f86; }
-.sw.obstacle { background: #C0504D; }
+.sw.obstacle { background: #c76739; }
 .sw.search { background: #f6b26b; }
+.sw.frontier { background: #75dfdb; }
 .sw.path { background: #4ade80; }
-.sw.person { background: #F06292; border-radius: 50%; }
+.sw.replan { background: #ff8c00; }
+.sw.person { background: #ffdf64; border-radius: 50%; }
 .sw.conflict { background: #ff3b30; border-radius: 50%; }
 
 .statusbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -193,8 +195,6 @@ main {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  overflow: auto;
-  padding-right: 2px;
 }
 .card {
   background: var(--card);
@@ -237,6 +237,7 @@ main {
 .switch input { accent-color: var(--blue); }
 
 .hint { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.map-source { margin: 0 0 9px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .muted { color: var(--muted); }
 .pill {
   display: inline-flex;
@@ -285,16 +286,11 @@ main {
 .metric strong { font-size: 17px; font-variant-numeric: tabular-nums; }
 .metric small { font-size: 10px; color: var(--muted); margin-left: 2px; }
 
-@media (max-width: 1080px) {
-  html, body { overflow: auto; height: auto; }
-  main { grid-template-columns: 1fr; }
-  .stage { height: 68vh; }
-  .sidebar { overflow: visible; }
-  .topbar { gap: 8px; }
+@media (max-width: 880px), (max-height: 540px) {
+  .stage { block-size: clamp(300px, 68dvh, 650px); }
   .brand { min-width: 0; }
 }
 @media (max-width: 700px) {
-  .algo-tabs { display: none; }
   .top-actions { width: 100%; }
   .top-actions button, .link-btn { flex: 1 1 auto; text-align: center; }
 }

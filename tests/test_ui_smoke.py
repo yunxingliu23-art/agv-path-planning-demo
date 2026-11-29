@@ -139,8 +139,8 @@ def test_distant_people_do_not_force_repairs(app):
     app.people_enabled.value = False
     app.set_algorithm('D* Lite')
     app.start_run()
-    app.people.people = [Person(0,1,40,(0,1),0,2)]
-    app.dstar.blocked = {(1,40)}
+    app.people.people = [Person(0,62,40,(0,1),0,2)]
+    app.dstar.blocked = {(62,40)}
     finish_search(app)
     for _ in range(10):
         finish_tick(app)

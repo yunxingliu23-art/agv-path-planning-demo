@@ -4,6 +4,7 @@ from algorithms.astar import astar
 from algorithms.dijkstra import dijkstra
 from algorithms.base import consume, manhattan
 from grid_map import GridMap
+from config import DEFAULT_GOAL_CELL, DEFAULT_START_CELL
 from benchmark import random_map
 
 def assert_path(grid, result, start, goal):
@@ -25,7 +26,8 @@ def test_dijkstra_astar_equal_cost(seed):
 
 def test_path_valid():
     for algorithm in [astar,dijkstra]:
-        assert_path(GridMap(),consume(algorithm(GridMap(),(1,1),(63,41))),(1,1),(63,41))
+        grid = GridMap()
+        assert_path(grid, consume(algorithm(grid, DEFAULT_START_CELL, DEFAULT_GOAL_CELL)), DEFAULT_START_CELL, DEFAULT_GOAL_CELL)
 
 def test_no_path():
     grid = GridMap([])
@@ -53,7 +55,7 @@ def test_dstarlite_initial_equals_astar(seed):
 
 def test_dstarlite_dynamic_replan():
     grid = GridMap()
-    planner = DStarLite(grid,(1,1),(63,41))
+    planner = DStarLite(grid, DEFAULT_START_CELL, DEFAULT_GOAL_CELL)
     result = consume(planner.initial_plan())
     blocked = result.path[10]
     _,path = planner.update_dynamic({blocked})
@@ -70,7 +72,7 @@ def test_dstarlite_dynamic_replan():
 
 def test_people_never_overlap():
     grid = GridMap()
-    agvs = {(1,1),(63,41)}
+    agvs = {DEFAULT_START_CELL, DEFAULT_GOAL_CELL}
     sim = PeopleSimulator(grid,20,random.Random(8),lambda:agvs,agvs)
     for _ in range(500):
         sim.step()

@@ -74,12 +74,13 @@ def best_first(grid, start, goal, heuristic):
         if u == goal:
             break
         for v in grid.neighbors(*u):
-            if grid.is_free(*v) and v not in closed and d+1 < best.get(v,inf):
+            previous_g = best.get(v, inf)
+            if grid.is_free(*v) and v not in closed and d+1 < previous_g:
                 best[v], parent[v] = d+1,u
                 h = manhattan(v,goal) if heuristic else 0
                 heapq.heappush(heap,(d+1+h,h,next(sequence),*v) if heuristic else (d+1,next(sequence),*v))
                 peak = max(peak,len(heap))
-                yield SearchEvent('open',*v,g=d+1,h=h,parent=u,data={'peak_open':peak})
+                yield SearchEvent('open',*v,g=d+1,h=h,parent=u,data={'peak_open':peak,'previous_g':previous_g})
     found = goal in closed
     path = reconstruct(parent,goal) if found else []
     result = SearchResult(name,found,path,len(path)-1 if found else None,expanded,peak,0,count_turns(path))

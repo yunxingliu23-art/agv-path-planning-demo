@@ -1,4 +1,6 @@
 """Web 轨迹生成器的回归测试：不启动 HTTP 服务，直接测无头运行。"""
+import json
+
 import web_runner as wr
 
 
@@ -11,7 +13,8 @@ def _default():
 def test_bootstrap():
     boot = wr.bootstrap()
     assert (boot['cols'], boot['rows']) == (64, 48)
-    assert boot['start'] == [1, 1] and boot['goal'] == [63, 41]
+    assert boot['start'] == [1, 1] and boot['goal'] == [62, 42]
+    assert boot['presets']['teacher']['blocked'] == boot['blocked']
     assert {'teacher', 'dense', 'open'} <= set(boot['presets'])
     assert {'对向冲突', '十字交叉', '同区域分流'} <= set(boot['scenarios'])
     assert boot['defaults']['people'] == 5
@@ -28,17 +31,40 @@ def test_single_algorithms_agree():
         assert trace['search']['path'][0] == list(start)
         assert trace['search']['path'][-1] == list(goal)
         costs.append(trace['search']['metrics']['cost'])
-    assert len(set(costs)) == 1
+    assert costs == [102, 102, 102]
 
 
 def test_dstarlite_replans_with_people():
-    _, grid, start, goal = _default()
+    boot, grid, start, goal = _default()
     trace = wr.run_single(
         grid, start, goal, 'dstarlite',
-        {'enabled': True, 'count': 5, 'period': 2, 'seed': 4},
+        {'enabled': True, 'count': boot['defaults']['people'],
+         'period': boot['defaults']['period'], 'seed': boot['defaults']['seed']},
     )
     assert trace['execution']['metrics']['replans'] > 0
     assert trace['execution']['done']
+
+
+def test_search_trace_exposes_queue_calculation_and_repairs():
+    _, grid, start, goal = _default()
+    for algorithm in ('dijkstra', 'astar'):
+        trace = wr.run_single(grid, start, goal, algorithm, {'enabled': False})
+        expand, opened = trace['search']['events'][:2]
+        assert (expand['kind'], expand['g']) == ('expand', 0)
+        assert (opened['kind'], opened['g'], opened['parent']) == ('open', 1, list(start))
+        assert opened['previous_g'] is None
+        if algorithm == 'astar':
+            assert opened['h'] == wr.manhattan((opened['x'], opened['y']), goal)
+
+    trace = wr.run_single(grid, start, goal, 'dstarlite', {'seed': 4})
+    first = trace['search']['events'][0]
+    assert (first['x'], first['y']) == goal
+    assert (first['previous_g'], first['rhs'], first['g'], first['km']) == (None, 0, 0, 0)
+    assert first['key'] == [wr.manhattan(start, goal), 0]
+    repairs = trace['execution']['replans']
+    assert repairs and all(item['added'] or item['removed'] for item in repairs)
+    assert all('rhs' in item for item in trace['execution']['events'] if item['kind'] == 'expand')
+    json.dumps(trace, allow_nan=False)
 
 
 def test_multi_crossing_is_conflict_free():
@@ -51,6 +77,26 @@ def test_multi_crossing_is_conflict_free():
     assert trace['multi']['done']
     assert trace['multi']['metrics']['arrived'] == 2
     assert not trace['multi']['conflicts']
+
+
+def test_whca_trace_reports_real_window_reservations():
+    boot, grid, _, _ = _default()
+    trace = wr.run_multi(grid, boot['scenarios']['十字交叉'], {'enabled': False})
+    frames = trace['multi']['ticks'][1:]
+    assert frames
+    rejected = 0
+    for tick in frames:
+        plan = tick['planning']
+        assert plan['start_t'] + 1 == tick['t']
+        for agent, path in plan['reservations'].items():
+            assert len(path) == plan['window']
+            assert list(path[1]) == tick['positions'][str(agent)]
+        for report in plan['reports'].values():
+            last = report['last']
+            assert last['g'] == last['t'] - plan['start_t']
+            assert last['f'] == last['g'] + last['h']
+            rejected += report['rejected']
+    assert rejected == trace['multi']['metrics']['conflicts_resolved'] > 0
 
 
 def test_independent_mode_reports_conflict():

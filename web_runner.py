@@ -27,8 +27,7 @@ ALGORITHM_NAMES = {
 }
 MAX_SINGLE_TICKS = 1200
 MAX_MULTI_TICKS = 500
-# Web 演示默认种子：5 人时能在默认 A→B 路径上触发约 3 次 D* Lite 修复。
-WEB_DEMO_SEED = 11
+WEB_DEMO_SEED = 4
 
 
 def display_to_internal(cell):
@@ -70,9 +69,14 @@ def event_dict(event):
         'h': event.h if isfinite(event.h) else None,
         'parent': list(event.parent) if event.parent is not None else None,
     }
-    for key in ('expanded', 'peak_open', 'repair'):
+    for key in ('expanded', 'peak_open', 'repair', 'km'):
         if key in data:
             item[key] = data[key]
+    if 'key' in data:
+        item['key'] = [part if isfinite(part) else None for part in data['key']]
+    for key in ('previous_g', 'rhs'):
+        if key in data:
+            item[key] = data[key] if isfinite(data[key]) else None
     if event.kind in ('path', 'nopath'):
         item['path'] = [list(p) for p in data.get('path', [])]
         item['cost'] = data.get('cost')
@@ -81,6 +85,8 @@ def event_dict(event):
         item['old_path'] = [list(p) for p in data.get('old_path', [])]
         item['new_path'] = [list(p) for p in data.get('new_path', [])]
         item['reason'] = data.get('reason')
+        item['added'] = data.get('added', [])
+        item['removed'] = data.get('removed', [])
     elif event.kind == 'move':
         item['agent'] = data.get('agent', 0)
     elif event.kind == 'tick':
@@ -211,6 +217,9 @@ def run_single(grid, start, goal, algorithm, people_cfg):
                             'old_path': item.get('old_path', []),
                             'new_path': item.get('new_path', []),
                             'reason': reason,
+                            'added': item['added'],
+                            'removed': item['removed'],
+                            'km': item['km'],
                         })
                 remaining = dstar.extract_path()
             if not remaining:
@@ -282,7 +291,7 @@ def run_multi(grid, agent_specs, people_cfg, independent=False):
     if any(not grid.is_free(*p) for a in agents for p in (a.start, a.goal)):
         raise ValueError('起点/终点不能位于障碍物上')
 
-    planner = WHCAStar(grid, agents, people=None, independent=independent)
+    planner = WHCAStar(grid, agents, people=None, independent=independent, trace=not independent)
     people = None
     if people_cfg.get('enabled', True):
         forbidden = {p for a in agents for p in (a.start, a.goal)}
@@ -313,6 +322,7 @@ def run_multi(grid, agent_specs, people_cfg, independent=False):
                     'people': _people_cells(people) if people else [],
                     'arrived': len(planner.arrival),
                     'waits': planner.waits,
+                    'planning': planner.planning_frame,
                 })
             elif event.kind == 'conflict':
                 conflicts.append({
@@ -330,6 +340,7 @@ def run_multi(grid, agent_specs, people_cfg, independent=False):
                         'people': _people_cells(people) if people else [],
                         'arrived': len(planner.arrival),
                         'waits': planner.waits,
+                        'planning': planner.planning_frame,
                     })
 
     result = planner.result

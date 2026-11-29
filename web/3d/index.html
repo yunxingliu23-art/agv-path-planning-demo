@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划 · 3D 演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=20261030b">
+  <link rel="stylesheet" href="style.css?v=trace-1">
+  <link rel="stylesheet" href="../workspace.css?v=fit-1">
+  <link rel="stylesheet" href="../algorithm-lens.css?v=trace-1">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
   </script>
@@ -30,7 +32,6 @@
     <button id="btn-pause" disabled>⏸ 暂停</button>
     <button id="btn-step" disabled>⏭ 单步</button>
     <button id="btn-reset">↺ 重置</button>
-    <button id="btn-camera">⌖ 视角</button>
     <a class="link-btn" href="/">返回 2D 编辑</a>
     <button id="btn-fullscreen" title="全屏">⛶</button>
   </div>
@@ -38,12 +39,19 @@
 
 <main>
   <section class="stage">
-    <div id="scene"></div>
+    <div id="scene" role="img" aria-label="AGV 仓库三维仿真"></div>
+    <div class="view-controls" role="group" aria-label="相机视角">
+      <button id="btn-camera" aria-pressed="true">全景</button>
+      <button id="btn-top" aria-pressed="false">俯视</button>
+      <select id="focus-actor" aria-label="跟拍对象"><option value="">跟拍对象</option></select>
+    </div>
     <div class="legend">
       <span><i class="sw road"></i>地面</span>
       <span><i class="sw obstacle"></i>货架</span>
-      <span><i class="sw search"></i>搜索</span>
+      <span><i class="sw search"></i>已扩展</span>
+      <span><i class="sw frontier"></i>待扩展</span>
       <span><i class="sw path"></i>路径</span>
+      <span><i class="sw replan"></i>重规划</span>
       <span><i class="sw person"></i>人员</span>
       <span><i class="sw conflict"></i>冲突</span>
     </div>
@@ -53,16 +61,18 @@
     </div>
   </section>
 
-  <aside class="sidebar">
+  <aside class="sidebar" aria-label="仿真设置" tabindex="0">
+    <details class="card algorithm-lens" id="algorithm-lens" open></details>
     <section class="card">
       <h2>起终点</h2>
+      <p class="map-source" id="map-source">正在读取地图…</p>
       <div class="row">
         <label for="start-input">起点（行,列）</label>
         <input id="start-input" value="2,2" inputmode="numeric">
       </div>
       <div class="row">
         <label for="goal-input">终点（行,列）</label>
-        <input id="goal-input" value="42,64" inputmode="numeric">
+        <input id="goal-input" value="43,63" inputmode="numeric">
       </div>
       <p class="hint">3D 页只读展示；改地图请回 2D 页编辑后点“3D 演示”。</p>
     </section>
@@ -130,14 +140,16 @@
 
     <section class="card">
       <h2>显示</h2>
+      <label class="switch"><input type="checkbox" id="show-racks" checked> 立体货架</label>
       <label class="switch"><input type="checkbox" id="show-safety" checked> AGV 安全圈</label>
       <label class="switch"><input type="checkbox" id="show-trail" checked> AGV 轨迹</label>
       <label class="switch"><input type="checkbox" id="show-search" checked> 搜索热力</label>
-      <p class="hint">左键旋转，滚轮缩放，右键平移。点“视角”重置相机。</p>
+      <p class="hint">左键旋转，滚轮缩放。全景和俯视支持右键平移，运行后可跟拍行人。</p>
     </section>
   </aside>
 </main>
 
-<script type="module" src="viewer.js?v=20261030c"></script>
+<script src="../algorithm-lens.js?v=trace-1"></script>
+<script type="module" src="viewer.js?v=teacher-map"></script>
 </body>
 </html>

@@ -641,7 +641,7 @@ class App:
             widget.draw(self.screen,load_font(14))
         if self.mode==Mode.SINGLE:
             label(self.screen,'场景说明',(696,308),18)
-            for i,text in enumerate(['蓝色道路 / 红色货架','上、右、下、左四邻域','默认 A → B：102 步','Dijkstra：逐层扩展','A*：曼哈顿启发搜索','中文测试：智能制造']):
+            for i,text in enumerate(['蓝色道路 / 橙色货架','上、右、下、左四邻域','代价：实际移动格数','Dijkstra：逐层扩展','A*：曼哈顿启发搜索','中文测试：智能制造']):
                 label(self.screen,text,(696,344+i*26),14)
         else:
             label(self.screen,'车    起点(行,列)    终点(行,列)',(684,330),12)

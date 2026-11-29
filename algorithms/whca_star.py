@@ -25,9 +25,17 @@ class ReservationTable:
         self.vertex = {key:owner for key,owner in self.vertex.items() if owner != agent}
         self.edge = {key:owner for key,owner in self.edge.items() if owner != agent}
 
-    def conflicts(self,agent,u,v,t):
-        owners = [self.vertex.get((*v,t)),self.edge.get((*u,*v,t)),self.edge.get((*v,*u,t)),self.goals.get(v)]
-        return any(owner is not None and owner != agent for owner in owners)
+    def blocker(self, agent, u, v, t):
+        owners = (
+            ('vertex', self.vertex.get((*v, t))),
+            ('edge', self.edge.get((*u, *v, t))),
+            ('swap', self.edge.get((*v, *u, t))),
+            ('goal', self.goals.get(v)),
+        )
+        return next(((kind, owner) for kind, owner in owners if owner is not None and owner != agent), None)
+
+    def conflicts(self, agent, u, v, t):
+        return self.blocker(agent, u, v, t) is not None
 
 def detect_conflicts(previous,current):
     conflicts = []
@@ -39,7 +47,7 @@ def detect_conflicts(previous,current):
     return conflicts
 
 class WHCAStar:
-    def __init__(self,grid,agents,window=WHCA_WINDOW,people=None,independent=False):
+    def __init__(self,grid,agents,window=WHCA_WINDOW,people=None,independent=False,trace=False):
         if not 1 <= len(agents) <= 5:
             raise ValueError('AGV 数量必须在 1–5 之间')
         if len({a.goal for a in agents}) != len(agents):
@@ -59,6 +67,8 @@ class WHCAStar:
         self.stalled,self.rotated,self.stopped = 0,False,False
         self.message,self.conflicts,self.conflict_count = '',[],0
         self.table,self.plans,self.independent_paths = ReservationTable(),{},{}
+        self.trace = trace
+        self.planning_frame = None
 
     @property
     def done(self):
@@ -76,7 +86,7 @@ class WHCAStar:
             yield SearchEvent('expand',data={'internal':True})
         return result
 
-    def space_time_search(self,agent,people,predictions):
+    def space_time_search(self,agent,people,predictions,report=None):
         start,goal = self.positions[agent],self.agents[agent].goal
         sequence = count()
         first = (*start,self.tick)
@@ -85,8 +95,11 @@ class WHCAStar:
         best,best_h = None,inf
         end_t = self.tick+self.window-1
         while heap:
-            _,h,_,state = heapq.heappop(heap)
+            score,h,_,state = heapq.heappop(heap)
             u,t = state[:2],state[2]
+            if report is not None:
+                report['expanded'] += 1
+                report['last'] = {'cell': u, 't': t, 'g': t-self.tick, 'h': h, 'f': score}
             yield SearchEvent('expand',*u,data={'internal':True})
             if u == goal and all(not self.table.conflicts(agent,u,u,future) for future in range(t+1,end_t+1)):
                 best = state
@@ -99,8 +112,14 @@ class WHCAStar:
             for v in [u]+self.grid.neighbors(*u):
                 if not self.grid.is_free(*v) or v in people or (t==self.tick and v in predictions):
                     continue
-                if self.table.conflicts(agent,u,v,t+1):
+                blocker = self.table.blocker(agent, u, v, t+1)
+                if blocker is not None:
                     self.conflicts_resolved += 1
+                    if report is not None:
+                        report['rejected'] += 1
+                        if report['example'] is None:
+                            kind, owner = blocker
+                            report['example'] = {'from': u, 'to': v, 't': t+1, 'kind': kind, 'owner': owner}
                     continue
                 nxt = (*v,t+1)
                 if nxt in seen:
@@ -159,11 +178,20 @@ class WHCAStar:
             for agent,pos in self.positions.items():
                 self.table.reserve(agent,[pos],self.tick,self.window)
             self.plans = {}
+            reports = {}
             for agent in active:
                 self.table.remove_agent(agent)
-                path = yield from self.space_time_search(agent,people,predictions)
+                report = {'expanded': 0, 'rejected': 0, 'example': None} if self.trace else None
+                path = yield from self.space_time_search(agent,people,predictions,report)
+                if report is not None:
+                    reports[agent] = report
                 self.plans[agent] = path+[path[-1]]*(self.window-len(path))
                 self.table.reserve(agent,path,self.tick,self.window)
+            if self.trace:
+                self.planning_frame = {
+                    'start_t': self.tick, 'window': self.window, 'order': active.copy(), 'reports': reports,
+                    'reservations': {agent: self.plans.get(agent, [pos]*self.window) for agent,pos in self.positions.items()},
+                }
             for agent in active:
                 self.positions[agent] = self.plans[agent][1]
             self.windows += 1

@@ -4,7 +4,7 @@
 
   const COLORS = {
     road: '#5B9BD5',
-    obstacle: '#C0504D',
+    obstacle: '#BA713A',
     grid: 'rgba(255,255,255,0.16)',
     grid5: 'rgba(255,255,255,0.36)',
     closedLo: [255, 242, 204],
@@ -36,7 +36,8 @@
     cell: 14,
     blocked: new Set(),
     start: [1, 1],
-    goal: [60, 37],
+    goal: [62, 42],
+    defaultEndpoints: null,
     mode: 'single',
     algorithm: 'astar',
     tool: 'browse',
@@ -80,6 +81,7 @@
 
   const $ = (selector) => document.querySelector(selector);
   const canvas = $('#map');
+  const canvasWrap = canvas.parentElement;
   const ctx = canvas.getContext('2d');
   let staticCanvas = null;
 
@@ -172,6 +174,7 @@
     document.querySelectorAll('[data-tool]').forEach((button) => {
       button.classList.toggle('active', button.dataset.tool === S.tool);
     });
+    canvas.classList.toggle('painting', S.tool === 'paint' || S.tool === 'erase');
   }
 
   // ---------- Canvas ----------
@@ -179,28 +182,41 @@
     const maxWidth = 1040;
     const maxHeight = 720;
     S.cell = Math.max(7, Math.min(16, Math.floor(maxWidth / S.cols), Math.floor(maxHeight / S.rows)));
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = S.cols * S.cell * dpr;
-    canvas.height = S.rows * S.cell * dpr;
-    canvas.style.aspectRatio = `${S.cols} / ${S.rows}`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvasWrap.style.setProperty('--map-ratio', S.cols / S.rows);
+    syncCanvasPixels(true);
+  }
+
+  function syncCanvasPixels(mapChanged = false) {
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    const scale = Math.min(window.devicePixelRatio || 1, 2, 4096 / Math.max(width, height));
+    const pixelWidth = Math.max(1, Math.round(width * scale));
+    const pixelHeight = Math.max(1, Math.round(height * scale));
+    if (!mapChanged && canvas.width === pixelWidth && canvas.height === pixelHeight) return;
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+    ctx.setTransform(pixelWidth / (S.cols * S.cell), 0, 0, pixelHeight / (S.rows * S.cell), 0, 0);
     buildStatic();
   }
 
   function buildStatic() {
-    const c = document.createElement('canvas');
-    c.width = S.cols * S.cell;
-    c.height = S.rows * S.cell;
+    staticCanvas ??= document.createElement('canvas');
+    const c = staticCanvas;
+    c.width = canvas.width;
+    c.height = canvas.height;
     const g = c.getContext('2d');
+    const width = S.cols * S.cell;
+    const height = S.rows * S.cell;
+    g.setTransform(c.width / width, 0, 0, c.height / height, 0, 0);
     g.fillStyle = COLORS.road;
-    g.fillRect(0, 0, c.width, c.height);
+    g.fillRect(0, 0, width, height);
 
     for (let x = 0; x <= S.cols; x += 1) {
       g.strokeStyle = x % 5 === 0 ? COLORS.grid5 : COLORS.grid;
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(x * S.cell + 0.5, 0);
-      g.lineTo(x * S.cell + 0.5, c.height);
+      g.lineTo(x * S.cell + 0.5, height);
       g.stroke();
     }
     for (let y = 0; y <= S.rows; y += 1) {
@@ -208,7 +224,7 @@
       g.lineWidth = 1;
       g.beginPath();
       g.moveTo(0, y * S.cell + 0.5);
-      g.lineTo(c.width, y * S.cell + 0.5);
+      g.lineTo(width, y * S.cell + 0.5);
       g.stroke();
     }
 
@@ -219,7 +235,6 @@
       g.strokeStyle = 'rgba(0,0,0,0.12)';
       g.strokeRect(x * S.cell + 0.5, y * S.cell + 0.5, S.cell - 1, S.cell - 1);
     }
-    staticCanvas = c;
   }
 
   function lerp(a, b, t) {
@@ -291,7 +306,7 @@
     const width = S.cols * S.cell;
     const height = S.rows * S.cell;
     ctx.clearRect(0, 0, width, height);
-    if (staticCanvas) ctx.drawImage(staticCanvas, 0, 0);
+    if (staticCanvas) ctx.drawImage(staticCanvas, 0, 0, width, height);
     if (S.mode === 'single') drawSingle();
     else drawMulti();
   }
@@ -355,10 +370,13 @@
         ctx.arc((x + 0.5) * S.cell, (y + 0.5) * S.cell, S.cell * 1.05, 0, Math.PI * 2);
         ctx.stroke();
       }
-      ctx.fillStyle = COLORS.agv[0];
-      ctx.beginPath();
-      ctx.arc((x + 0.5) * S.cell, (y + 0.5) * S.cell, S.cell * 0.34, 0, Math.PI * 2);
-      ctx.fill();
+      const atEndpoint = [S.start, S.goal].some(([col, row]) => col === x && row === y);
+      if (!atEndpoint) {
+        ctx.fillStyle = COLORS.agv[0];
+        ctx.beginPath();
+        ctx.arc((x + 0.5) * S.cell, (y + 0.5) * S.cell, S.cell * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     if (S.current) {
@@ -488,7 +506,6 @@
 
   function loadTrace(data) {
     S.trace = data;
-    $('#map-hint').style.display = 'none';
     S.searchEvents = data.search ? data.search.events : [];
     S.searchIndex = 0;
     S.ticks = data.mode === 'multi' ? data.multi.ticks : data.execution.ticks;
@@ -497,7 +514,7 @@
     S.open.clear();
     S.parents.clear();
     S.current = null;
-    S.path = data.mode === 'single' ? (data.search.path || []) : [];
+    S.path = [];
     S.peopleCells = S.ticks[0] ? (S.ticks[0].people || []) : [];
     S.position = data.mode === 'single' ? data.start : null;
     S.replans = 0;
@@ -544,7 +561,6 @@
       S.current = null;
       S.phase = 'exec';
       S.acc = 0;
-      S.playing = true;
     } else if (event.kind === 'nopath') {
       S.path = [];
       S.current = null;
@@ -638,9 +654,9 @@
       S.acc += dt * speed;
       let guard = 0;
       while (S.acc >= 1 && S.searchIndex < S.searchEvents.length && guard < 5000) {
+        S.acc -= 1;
         applySearchEvent(S.searchEvents[S.searchIndex]);
         S.searchIndex += 1;
-        S.acc -= 1;
         guard += 1;
         if (S.phase !== 'search') break;
       }
@@ -693,6 +709,7 @@
   }
 
   function updateTimeline() {
+    window.algorithmLens.update(S);
     const total = S.phase === 'search' ? S.searchEvents.length : S.ticks.length;
     const index = S.phase === 'search' ? S.searchIndex : S.tickIndex;
     const timeline = $('#timeline');
@@ -1103,8 +1120,9 @@
     S.cols = preset.cols;
     S.rows = preset.rows;
     S.blocked = new Set(preset.blocked.map(([x, y]) => keyOf(x, y)));
-    const defaultStart = free([1, 1]) ? [1, 1] : findFree();
-    const defaultGoal = free([60, 37]) ? [60, 37] : findFree(true);
+    const { start, goal } = S.defaultEndpoints;
+    const defaultStart = free(start) ? [...start] : findFree();
+    const defaultGoal = free(goal) ? [...goal] : findFree(true);
     S.start = defaultStart;
     S.goal = defaultGoal;
     if (!S.agents.length || S.agents.some((agent) => !free(agent.start) || !free(agent.goal))) {
@@ -1195,6 +1213,7 @@
     S.blocked = new Set(data.blocked.map(([x, y]) => keyOf(x, y)));
     S.start = data.start;
     S.goal = data.goal;
+    S.defaultEndpoints = { start: [...data.start], goal: [...data.goal] };
     S.presets = data.presets;
     S.scenarios = data.scenarios;
     S.people.count = data.defaults.people;
@@ -1255,11 +1274,11 @@
         independent: S.independent,
       };
       try {
-        localStorage.setItem('agv3d', JSON.stringify(payload));
+        sessionStorage.setItem('agv3d', JSON.stringify(payload));
       } catch (error) {
         console.warn('写入 3D 地图数据失败', error);
       }
-      window.location.href = '/3d/';
+      window.location.href = '/3d/?from=2d';
     });
 
     $('#btn-set-start').addEventListener('click', () => setTool('start'));
@@ -1368,6 +1387,8 @@
 
   async function init() {
     bindEvents();
+    new ResizeObserver(() => syncCanvasPixels()).observe(canvas);
+    window.addEventListener('resize', () => syncCanvasPixels());
     try {
       await bootstrap();
     } catch (error) {
