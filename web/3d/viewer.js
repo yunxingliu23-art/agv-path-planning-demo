@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { makeVehicle, makeWorker, makeWarehouseRacks } from './models.js';
+import { makeFacility } from './facility.js';
+import { makeWorkshopEquipment } from './equipment.js';
 
 const COLORS_AGV = ['#E41A1C', '#377EB8', '#4DAF4A', '#984EA3', '#FF7F00'];
 const PHASE_TEXT = {
@@ -46,7 +48,10 @@ const sceneHost = $('#scene');
 
 let renderer, scene, camera, controls, clock;
 let mapGroup, markerGroup, goalGroup;
-let rackGroup, sun;
+let obstacleModels, sun;
+let equipmentCells = new Set();
+let facilityStations = new Map();
+let inspectedStation = '';
 let cameraMode = 'overview';
 let mapViewAdjusted = false;
 let followedActor = '';
@@ -66,6 +71,10 @@ let peopleMeshes = [];
 let pathMesh = null;
 let replanMeshes = [];
 let replanUntil = 0;
+let runRequest = null;
+let picking = null;
+let endpointAgent = 0;
+let demoHighlight = null;
 
 const dummy = new THREE.Object3D();
 
@@ -190,7 +199,11 @@ function setMapView(mode = 'overview') {
   cameraMode = mode;
   mapViewAdjusted = false;
   followedActor = '';
+  inspectedStation = '';
   controls.enablePan = true;
+  const damping = controls.enableDamping;
+  controls.enableDamping = false;
+  controls.update();
   controls.target.set(0, 0, 0);
   const direction = (mode === 'top' ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(0.38, 0.65, 0.66)).normalize();
   const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
@@ -198,8 +211,8 @@ function setMapView(mode = 'overview') {
   const vertical = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.85;
   const horizontal = vertical * camera.aspect;
   let distance = 10;
-  for (const x of [-S.cols / 2, S.cols / 2]) {
-    for (const z of [-S.rows / 2, S.rows / 2]) {
+  for (const x of [-S.cols / 2 - 1.6, S.cols / 2 + 1.6]) {
+    for (const z of [-S.rows / 2 - 1.6, S.rows / 2 + 1.6]) {
       const corner = new THREE.Vector3(x, 0, z);
       distance = Math.max(distance, direction.dot(corner) + Math.max(
         Math.abs(right.dot(corner)) / horizontal,
@@ -207,7 +220,8 @@ function setMapView(mode = 'overview') {
       ));
     }
   }
-  camera.position.copy(direction).multiplyScalar(distance);
+  if (mode === 'overview') controls.target.copy(up).multiplyScalar(-distance * 0.045);
+  camera.position.copy(direction).multiplyScalar(distance).add(controls.target);
   const span = Math.max(S.cols, S.rows, 20);
   controls.maxDistance = Math.max(span * 5, distance * 1.5);
   camera.far = controls.maxDistance + span * 2;
@@ -215,6 +229,8 @@ function setMapView(mode = 'overview') {
   scene.fog.near = Math.max(110, distance + span * 0.8);
   scene.fog.far = Math.max(215, scene.fog.near + span * 1.6);
   controls.update();
+  camera.updateMatrixWorld();
+  controls.enableDamping = damping;
   syncCameraControls();
 }
 
@@ -222,20 +238,73 @@ function resetCamera() {
   setMapView();
 }
 
+function zoomScene(factor) {
+  const offset = camera.position.clone().sub(controls.target);
+  const distance = THREE.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance);
+  camera.position.copy(controls.target).add(offset.setLength(distance));
+  if (cameraMode !== 'follow') mapViewAdjusted = true;
+  controls.update();
+  keepActorInView();
+  camera.updateMatrixWorld();
+}
+
+function setDetailView(target, offset, stationId = '') {
+  cameraMode = 'detail';
+  mapViewAdjusted = true;
+  followedActor = '';
+  inspectedStation = stationId;
+  controls.enablePan = true;
+  const damping = controls.enableDamping;
+  controls.enableDamping = false;
+  controls.update();
+  controls.target.copy(target);
+  camera.position.copy(target).add(offset);
+  controls.update();
+  camera.updateMatrixWorld();
+  controls.enableDamping = damping;
+  syncCameraControls();
+}
+
+function inspectStation(id) {
+  const station = facilityStations.get(id);
+  if (!station) return resetCamera();
+  if (!obstacleModels.visible) {
+    $('#show-racks').checked = true;
+    obstacleModels.visible = true;
+  }
+  const scale = Math.max(station.width, station.depth, 13) / 20 * Math.max(1, 1 / camera.aspect);
+  const target = new THREE.Vector3(station.x, 0.7, station.z);
+  setDetailView(target, new THREE.Vector3(5.8, 14.8, 14).multiplyScalar(scale), id);
+}
+
+function focusDemoCell(cell) {
+  setDetailView(world(cell, 0.35), new THREE.Vector3(3.3, 9.8, 4.8));
+
+  demoHighlight = new THREE.Mesh(
+    new THREE.RingGeometry(0.54, 0.64, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffec9c, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  demoHighlight.rotation.x = -Math.PI / 2;
+  demoHighlight.position.copy(world(cell, 0.18));
+  scene.add(demoHighlight);
+}
+
 function actorForFocus(value) {
   const [type, id] = value.split(':');
   return type === 'agv' ? agvObjects.get(Number(id)) : peopleMeshes[Number(id)];
 }
 
-function racksBlockView(offset) {
-  if (!rackGroup?.visible) return false;
+function obstaclesBlockView(offset) {
+  if (!obstacleModels?.visible) return false;
   const distance = Math.hypot(offset.x, offset.z);
   for (let sample = 0.18; sample < distance; sample += 0.16) {
     const ratio = sample / distance;
-    if (controls.target.y + offset.y * ratio >= 1.94) break;
+    const height = controls.target.y + offset.y * ratio;
+    if (height >= 3.17) break;
     const col = Math.floor(controls.target.x + offset.x * ratio + S.cols / 2);
     const row = Math.floor(controls.target.z + offset.z * ratio + S.rows / 2);
-    if (S.blocked.has(keyOf(col, row))) return true;
+    const key = keyOf(col, row);
+    if (S.blocked.has(key) && height < (equipmentCells.has(key) ? 3.17 : 1.94)) return true;
   }
   return false;
 }
@@ -244,6 +313,7 @@ function focusActor(value) {
   const actor = actorForFocus(value);
   if (!actor) return resetCamera();
   followedActor = value;
+  inspectedStation = '';
   cameraMode = 'follow';
   controls.enablePan = false;
   followPosition.copy(actor.position);
@@ -253,7 +323,7 @@ function focusActor(value) {
   for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
     const angle = preferredAngle + turn * Math.PI / 4;
     offset.set(3.7 * Math.sin(angle), 2.45, 3.7 * Math.cos(angle));
-    if (!racksBlockView(offset)) break;
+    if (!obstaclesBlockView(offset)) break;
   }
   camera.position.copy(controls.target).add(offset);
   keepActorInView();
@@ -273,7 +343,7 @@ function followActor() {
 function keepActorInView() {
   if (!followedActor) return;
   const offset = cameraOffset.copy(camera.position).sub(controls.target);
-  if (!racksBlockView(offset)) return;
+  if (!obstaclesBlockView(offset)) return;
   const distance = offset.length();
   const yaw = Math.atan2(offset.x, offset.z);
   const pitch = Math.atan2(offset.y, Math.hypot(offset.x, offset.z));
@@ -281,7 +351,7 @@ function keepActorInView() {
   for (let angle = Math.min(pitch + 0.12, limit); ; angle = Math.min(angle + 0.12, limit)) {
     const run = distance * Math.cos(angle);
     offset.set(Math.sin(yaw) * run, distance * Math.sin(angle), Math.cos(yaw) * run);
-    if (!racksBlockView(offset) || angle === limit) break;
+    if (!obstaclesBlockView(offset) || angle === limit) break;
   }
   camera.position.copy(controls.target).add(offset);
   camera.lookAt(controls.target);
@@ -291,6 +361,7 @@ function syncCameraControls() {
   $('#btn-camera').setAttribute('aria-pressed', String(cameraMode === 'overview'));
   $('#btn-top').setAttribute('aria-pressed', String(cameraMode === 'top'));
   $('#focus-actor').value = followedActor;
+  $('#inspect-station').value = inspectedStation;
   markerGroup.visible = goalGroup.visible = cameraMode !== 'follow';
 }
 
@@ -440,13 +511,10 @@ function buildMap() {
   shadowCamera.far = span * 3;
   shadowCamera.updateProjectionMatrix();
 
-  const floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(S.cols, S.rows),
-    new THREE.MeshStandardMaterial({ color: 0x2f5f86, roughness: 0.92, metalness: 0.04 }),
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.receiveShadow = true;
-  mapGroup.add(floor);
+  const teacher = S.presets.teacher;
+  const isTeacher = teacher && S.cols === teacher.cols && S.rows === teacher.rows &&
+    S.blocked.size === teacher.blocked.length && teacher.blocked.every(([x, y]) => S.blocked.has(keyOf(x, y)));
+  mapGroup.add(makeFacility(S.cols, S.rows, isTeacher));
 
   const points = [];
   for (let x = 0; x <= S.cols; x += 1) {
@@ -459,7 +527,7 @@ function buildMap() {
   gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   mapGroup.add(new THREE.LineSegments(
     gridGeometry,
-    new THREE.LineBasicMaterial({ color: 0x8fc7ff, transparent: true, opacity: 0.16 }),
+    new THREE.LineBasicMaterial({ color: 0xb5d5e9, transparent: true, opacity: 0.11 }),
   ));
 
   const borderPoints = [
@@ -473,10 +541,20 @@ function buildMap() {
     new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 }),
   ));
 
-  const { footprint, racks } = makeWarehouseRacks(S.cols, S.rows, S.blocked);
-  rackGroup = racks;
-  rackGroup.visible = $('#show-racks').checked;
-  mapGroup.add(footprint, rackGroup);
+  const { equipment, pads, excluded, stations } = makeWorkshopEquipment(S.cols, S.rows, S.blocked);
+  equipmentCells = excluded;
+  facilityStations = stations;
+  const rackCells = new Set([...S.blocked].filter((cell) => !equipmentCells.has(cell)));
+  const { footprint, racks } = makeWarehouseRacks(S.cols, S.rows, rackCells);
+  obstacleModels = new THREE.Group();
+  obstacleModels.add(racks, equipment);
+  obstacleModels.visible = $('#show-racks').checked;
+  mapGroup.add(footprint, pads, obstacleModels);
+  const stationPicker = $('#inspect-station');
+  const options = [...stations].map(([id, station]) => new Option(station.name, id));
+  stationPicker.replaceChildren(new Option('设备近看', ''), ...options);
+  stationPicker.hidden = !options.length;
+  stationPicker.value = inspectedStation;
   buildMarkers();
 }
 
@@ -826,6 +904,8 @@ function updateFrontier() {
 }
 
 function clearDynamic() {
+  disposeNode(demoHighlight);
+  demoHighlight = null;
   clearGroup(agvGroup);
   clearGroup(peopleGroup);
   clearGroup(pathGroup);
@@ -859,6 +939,9 @@ function clearDynamic() {
 
 // ---------- 播放 ----------
 function resetPlayback() {
+  runRequest?.abort();
+  setPicking(null);
+  S.demo = null;
   clearDynamic();
   S.trace = null;
   S.phase = 'idle';
@@ -892,18 +975,31 @@ function buildRequest() {
   };
 }
 
-async function run() {
+function playDemo(key) {
+  if (!window.algorithmLens.configureDemo(S, key)) return;
+  resetPlayback();
+  endpointAgent = 0;
+  updateInputs();
+  buildMap();
+  setMapView('top');
+  run(key);
+}
+
+async function run(demoKey) {
   if (S.mode === 'multi' && S.agents.length === 0) {
     toast('请先在 2D 页添加 AGV，或加载一个预设', true);
     return;
   }
   resetPlayback();
+  const request = new AbortController();
+  runRequest = request;
   setStatus('计算中…');
   try {
     const response = await fetch('/api/run', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildRequest()),
+      signal: request.signal,
     });
     const data = await response.json();
     if (!data.ok) {
@@ -911,17 +1007,24 @@ async function run() {
       setStatus('待开始');
       return;
     }
-    loadTrace(data);
+    if (request.signal.aborted) return;
+    const demo = demoKey ? window.algorithmLens.demoMoment(data, demoKey) : null;
+    loadTrace(data, demo);
+    if (demoKey && !demo) toast('这个轨迹没有出现可暂停的演示关键帧', true);
   } catch (error) {
+    if (request.signal.aborted) return;
     console.error(error);
     toast('无法连接后端，请确认服务已启动', true);
     setStatus('待开始');
+  } finally {
+    if (runRequest === request) runRequest = null;
   }
 }
 
-function loadTrace(data) {
+function loadTrace(data, demo) {
   clearDynamic();
   S.trace = data;
+  S.demo = demo;
   S.mode = data.mode;
   S.algorithm = data.mode === 'multi' ? 'whca' : (data.algorithm_key || S.algorithm);
   S.independent = data.algorithm_key === 'independent';
@@ -980,6 +1083,7 @@ function applySearchEvent(event) {
   } else if (event.kind === 'path') {
     S.phase = 'exec';
     S.acc = 0;
+    if (currentTile) currentTile.visible = false;
     setPath(event.path || []);
   } else if (event.kind === 'nopath') {
     S.phase = 'nopath';
@@ -1032,6 +1136,7 @@ function applyTick(tick, duration = 0) {
       toast('检测到冲突，已暂停', true);
     }
   }
+  if (window.algorithmLens.pauseAtDemo(S)) focusDemoCell(S.demo.focus);
 }
 
 function finishRun() {
@@ -1075,7 +1180,7 @@ function update(dt) {
       S.tickIndex += 1;
       S.acc -= 1;
       guard += 1;
-      if (S.phase !== 'exec') break;
+      if (!S.playing || S.phase !== 'exec') break;
     }
     if (S.tickIndex >= S.ticks.length && S.phase === 'exec') {
       finishRun();
@@ -1108,6 +1213,7 @@ function togglePause() {
   S.playing = !S.playing;
   S.acc = 0;
   updateStatus();
+  updateTimeline();
 }
 
 function updateStatus() {
@@ -1194,8 +1300,7 @@ function refreshAgentList() {
 }
 
 function updateInputs() {
-  $('#start-input').value = display(S.start);
-  $('#goal-input').value = display(S.goal);
+  refreshEndpointAgents();
   $('#people-enabled').checked = S.people.enabled;
   $('#people-count').value = S.people.count;
   $('#people-label').textContent = String(S.people.count);
@@ -1216,6 +1321,7 @@ function setMode(mode) {
   updateInputs();
   buildMarkers();
   resetPlayback();
+  refreshAgentList();
 }
 
 function setAlgorithm(algorithm) {
@@ -1226,27 +1332,106 @@ function setAlgorithm(algorithm) {
   resetPlayback();
 }
 
+function endpointSpec() {
+  return S.mode === 'multi' ? S.agents[endpointAgent] : S;
+}
+
+function refreshEndpointInputs() {
+  const spec = endpointSpec();
+  $('#start-input').value = display(spec.start);
+  $('#goal-input').value = display(spec.goal);
+}
+
+function refreshEndpointAgents() {
+  const picker = $('#endpoint-agent');
+  $('#endpoint-agent-row').hidden = S.mode !== 'multi';
+  if (endpointAgent >= S.agents.length) endpointAgent = 0;
+  picker.replaceChildren(...S.agents.map((_, index) => new Option('AGV ' + (index + 1), index)));
+  picker.value = endpointAgent;
+  refreshEndpointInputs();
+}
+
+function setEndpoint(which, cell) {
+  if (!free(cell)) throw new Error('请选择地图内的可通行道路格');
+  if (S.mode === 'multi' && S.agents.some((agent, index) => index !== endpointAgent && keyOf(...agent[which]) === keyOf(...cell))) {
+    throw new Error(which === 'start' ? '多台 AGV 的起点不能重复' : '多台 AGV 的终点不能重复');
+  }
+  endpointSpec()[which] = cell;
+  refreshEndpointInputs();
+  buildMarkers();
+  resetPlayback();
+  refreshAgentList();
+}
+
 function applyEndpoint(which, input) {
   try {
-    const cell = parseCoord(input.value);
-    if (!free(cell)) throw new Error('起点/终点不能位于障碍物上');
-    S[which] = cell;
-    input.value = display(cell);
-    buildMarkers();
-    resetPlayback();
+    setEndpoint(which, parseCoord(input.value));
   } catch (error) {
-    input.value = display(S[which]);
+    refreshEndpointInputs();
     toast(error.message, true);
   }
+}
+
+function setPicking(which) {
+  picking = which;
+  sceneHost.classList.toggle('picking', Boolean(which));
+  const hint = $('#pick-hint');
+  hint.hidden = !which;
+  hint.textContent = which ? '点击道路格设为' + (which === 'start' ? '起点' : '终点') + ' · Esc 取消' : '';
+  document.querySelectorAll('[data-pick]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.pick === which));
+  });
+}
+
+function bindMapPicking() {
+  const canvas = renderer.domElement;
+  const raycaster = new THREE.Raycaster();
+  const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const mouse = new THREE.Vector2();
+  const point = new THREE.Vector3();
+  let press = null;
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!picking) return;
+    press = event.isPrimary && event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  });
+  const moved = (event) => Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6;
+  canvas.addEventListener('pointermove', (event) => {
+    if (press?.id === event.pointerId && moved(event)) press = null;
+  });
+  canvas.addEventListener('pointercancel', () => { press = null; });
+  canvas.addEventListener('pointerup', (event) => {
+    const click = press?.id === event.pointerId && !moved(event);
+    press = null;
+    if (!picking || !click) return;
+    const rect = canvas.getBoundingClientRect();
+    mouse.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(mouse, camera);
+    const hit = raycaster.ray.intersectPlane(floor, point);
+    if (!hit) return toast('请选择地图内的道路格', true);
+    const cell = [Math.floor(hit.x + S.cols / 2), Math.floor(hit.z + S.rows / 2)];
+    if (!free(cell)) return toast('请选择地图内的可通行道路格', true);
+    raycaster.far = raycaster.ray.origin.distanceTo(hit);
+    if (obstacleModels?.visible && raycaster.intersectObject(obstacleModels, true).length) {
+      return toast('设备或货架挡住了这个位置，可切换俯视后点选', true);
+    }
+    try {
+      setEndpoint(picking, cell);
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
 }
 
 function loadScenario(name) {
   const specs = S.scenarios[name];
   if (!specs) return;
   S.agents = specs.map((agent) => ({ start: [...agent.start], goal: [...agent.goal] }));
-  refreshAgentList();
+  endpointAgent = 0;
+  refreshEndpointAgents();
   buildMarkers();
   resetPlayback();
+  refreshAgentList();
 }
 
 function bindEvents() {
@@ -1260,13 +1445,19 @@ function bindEvents() {
     button.addEventListener('click', () => loadScenario(button.dataset.scenario));
   });
 
-  $('#btn-run').addEventListener('click', run);
+  $('#btn-run').addEventListener('click', () => run());
+  document.querySelectorAll('[data-demo]').forEach((button) => {
+    button.addEventListener('click', () => playDemo(button.dataset.demo));
+  });
   $('#btn-pause').addEventListener('click', togglePause);
   $('#btn-step').addEventListener('click', step);
   $('#btn-reset').addEventListener('click', resetPlayback);
   $('#btn-camera').addEventListener('click', resetCamera);
   $('#btn-top').addEventListener('click', () => setMapView('top'));
+  $('#btn-map-zoom-out').addEventListener('click', () => zoomScene(1.23));
+  $('#btn-map-zoom-in').addEventListener('click', () => zoomScene(1 / 1.23));
   $('#focus-actor').addEventListener('change', (event) => focusActor(event.target.value));
+  $('#inspect-station').addEventListener('change', (event) => inspectStation(event.target.value));
   $('#btn-fullscreen').addEventListener('click', () => {
     if (!document.fullscreenElement) document.documentElement.requestFullscreen();
     else document.exitFullscreen();
@@ -1274,6 +1465,19 @@ function bindEvents() {
 
   $('#start-input').addEventListener('change', (event) => applyEndpoint('start', event.target));
   $('#goal-input').addEventListener('change', (event) => applyEndpoint('goal', event.target));
+  $('#endpoint-agent').addEventListener('change', (event) => {
+    endpointAgent = Number(event.target.value);
+    setPicking(null);
+    refreshEndpointInputs();
+  });
+  document.querySelectorAll('[data-pick]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const which = picking === button.dataset.pick ? null : button.dataset.pick;
+      if (which && cameraMode === 'follow') setMapView('top');
+      setPicking(which);
+    });
+  });
+  bindMapPicking();
 
   $('#people-enabled').addEventListener('change', (event) => {
     S.people.enabled = event.target.checked;
@@ -1318,12 +1522,16 @@ function bindEvents() {
     if (currentTile) currentTile.visible = S.showSearch;
   });
   $('#show-racks').addEventListener('change', (event) => {
-    if (rackGroup) rackGroup.visible = event.target.checked;
+    if (!obstacleModels) return;
+    obstacleModels.visible = event.target.checked;
+    if (!event.target.checked && inspectedStation) resetCamera();
   });
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && picking) return setPicking(null);
     const tag = (event.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if (tag === 'input' || tag === 'select' || tag === 'textarea' || event.target.closest('.algorithm-lens') ||
+        (event.code === 'Space' && event.target.closest('button, a, summary'))) return;
     if (event.code === 'Space') {
       event.preventDefault();
       togglePause();
@@ -1342,6 +1550,8 @@ async function bootstrap() {
   const boot = await fetch('/api/bootstrap').then((response) => response.json());
   S.presets = boot.presets;
   S.scenarios = boot.scenarios;
+  S.defaultEndpoints = { start: boot.start, goal: boot.goal };
+  S.demoPeople = { enabled: true, count: boot.defaults.people, period: boot.defaults.period, seed: boot.defaults.seed };
   let payload = null;
   try {
     const fromEditor = new URLSearchParams(window.location.search).get('from') === '2d';
@@ -1390,7 +1600,10 @@ function animate() {
   followActor();
   controls.update();
   keepActorInView();
-  if (replanUntil && performance.now() > replanUntil) clearReplanFlash();
+  const holding = window.algorithmLens.holdingDemo(S);
+  if (replanUntil && performance.now() > replanUntil && !holding) clearReplanFlash();
+  if (demoHighlight) demoHighlight.visible = holding;
+  if (tileMesh) tileMesh.visible = S.showSearch && !holding;
   renderer.render(scene, camera);
 }
 

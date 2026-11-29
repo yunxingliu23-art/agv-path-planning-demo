@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划与协同演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=teacher-map">
-  <link rel="stylesheet" href="workspace.css?v=fit-1">
-  <link rel="stylesheet" href="algorithm-lens.css?v=trace-1">
+  <link rel="stylesheet" href="style.css?v=map-zoom">
+  <link rel="stylesheet" href="workspace.css?v=map-zoom">
+  <link rel="stylesheet" href="algorithm-lens.css?v=demo-2">
 </head>
 <body>
 <header class="topbar">
@@ -66,12 +66,19 @@
         </select>
         <button id="btn-import">导入</button>
         <button id="btn-export">导出</button>
+        <div class="map-zoom" role="group" aria-label="地图缩放">
+          <button id="btn-map-zoom-out" aria-label="缩小地图" disabled>−</button>
+          <button id="btn-map-fit" aria-label="适配地图" title="适配地图">适配</button>
+          <button id="btn-map-zoom-in" aria-label="放大地图">+</button>
+        </div>
         <input type="file" id="file-input" accept="application/json,.json" hidden>
       </div>
     </div>
 
     <div class="canvas-wrap">
-      <canvas id="map" aria-label="栅格地图"></canvas>
+      <div class="canvas-scroll">
+        <div class="canvas-inner"><canvas id="map" aria-label="栅格地图"></canvas></div>
+      </div>
     </div>
     <div class="map-hint" id="map-hint">提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制</div>
 
@@ -147,7 +154,7 @@
       <h2>播放</h2>
       <div class="row">
         <label for="search-speed">搜索速度</label>
-        <input type="range" id="search-speed" min="10" max="2000" step="10" value="300">
+        <input type="range" id="search-speed" min="1" max="2000" value="300">
         <span id="search-speed-label" class="pill">300 /秒</span>
       </div>
       <div class="row">
@@ -191,7 +198,7 @@
   </div>
 </div>
 
-<script src="algorithm-lens.js?v=trace-1"></script>
-<script src="app.js?v=teacher-map"></script>
+<script src="algorithm-lens.js?v=demo-2"></script>
+<script src="app.js?v=map-zoom"></script>
 </body>
 </html>

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划 · 3D 演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=trace-1">
-  <link rel="stylesheet" href="../workspace.css?v=fit-1">
-  <link rel="stylesheet" href="../algorithm-lens.css?v=trace-1">
+  <link rel="stylesheet" href="style.css?v=equipment-1">
+  <link rel="stylesheet" href="../workspace.css?v=map-zoom">
+  <link rel="stylesheet" href="../algorithm-lens.css?v=demo-2">
   <script type="importmap">
     { "imports": { "three": "./vendor/three.module.js" } }
   </script>
@@ -41,13 +41,20 @@
   <section class="stage">
     <div id="scene" role="img" aria-label="AGV 仓库三维仿真"></div>
     <div class="view-controls" role="group" aria-label="相机视角">
-      <button id="btn-camera" aria-pressed="true">全景</button>
+      <button id="btn-camera" aria-pressed="true" title="恢复车间全景">全景</button>
       <button id="btn-top" aria-pressed="false">俯视</button>
       <select id="focus-actor" aria-label="跟拍对象"><option value="">跟拍对象</option></select>
+      <select id="inspect-station" aria-label="设备近看" hidden><option value="">设备近看</option></select>
+      <div class="map-zoom" role="group" aria-label="场景缩放">
+        <button id="btn-map-zoom-out" aria-label="缩小场景">−</button>
+        <button id="btn-map-zoom-in" aria-label="放大场景">+</button>
+      </div>
     </div>
+    <p class="pick-hint" id="pick-hint" role="status" hidden></p>
     <div class="legend">
       <span><i class="sw road"></i>地面</span>
       <span><i class="sw obstacle"></i>货架</span>
+      <span><i class="sw equipment"></i>设备区</span>
       <span><i class="sw search"></i>已扩展</span>
       <span><i class="sw frontier"></i>待扩展</span>
       <span><i class="sw path"></i>路径</span>
@@ -66,15 +73,21 @@
     <section class="card">
       <h2>起终点</h2>
       <p class="map-source" id="map-source">正在读取地图…</p>
+      <div class="row" id="endpoint-agent-row" hidden>
+        <label for="endpoint-agent">编辑车辆</label>
+        <select id="endpoint-agent"></select>
+      </div>
       <div class="row">
         <label for="start-input">起点（行,列）</label>
         <input id="start-input" value="2,2" inputmode="numeric">
+        <button type="button" data-pick="start" aria-pressed="false" aria-label="点选起点">点选</button>
       </div>
       <div class="row">
         <label for="goal-input">终点（行,列）</label>
         <input id="goal-input" value="43,63" inputmode="numeric">
+        <button type="button" data-pick="goal" aria-pressed="false" aria-label="点选终点">点选</button>
       </div>
-      <p class="hint">3D 页只读展示；改地图请回 2D 页编辑后点“3D 演示”。</p>
+      <p class="hint">点选后点击道路格，Esc 取消。编辑障碍请回 2D 页。</p>
     </section>
 
     <section class="card">
@@ -91,7 +104,6 @@
           <button data-scenario="同区域分流">同区域分流</button>
         </div>
         <ul id="agent-list" class="agent-list"></ul>
-        <p class="hint">多车起终点在 2D 页编辑；这里只加载预设。</p>
       </div>
     </section>
 
@@ -118,7 +130,7 @@
       <h2>播放</h2>
       <div class="row">
         <label for="search-speed">搜索速度</label>
-        <input type="range" id="search-speed" min="10" max="2000" step="10" value="800">
+        <input type="range" id="search-speed" min="1" max="2000" value="800">
         <span id="search-speed-label" class="pill">800 /秒</span>
       </div>
       <div class="row">
@@ -140,7 +152,7 @@
 
     <section class="card">
       <h2>显示</h2>
-      <label class="switch"><input type="checkbox" id="show-racks" checked> 立体货架</label>
+      <label class="switch"><input type="checkbox" id="show-racks" checked> 立体货架与设备</label>
       <label class="switch"><input type="checkbox" id="show-safety" checked> AGV 安全圈</label>
       <label class="switch"><input type="checkbox" id="show-trail" checked> AGV 轨迹</label>
       <label class="switch"><input type="checkbox" id="show-search" checked> 搜索热力</label>
@@ -149,7 +161,7 @@
   </aside>
 </main>
 
-<script src="../algorithm-lens.js?v=trace-1"></script>
-<script type="module" src="viewer.js?v=teacher-map"></script>
+<script src="../algorithm-lens.js?v=demo-2"></script>
+<script type="module" src="viewer.js?v=map-zoom"></script>
 </body>
 </html>

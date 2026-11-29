@@ -12,13 +12,20 @@ main {
   display: grid;
   flex: 1;
   min-block-size: 0;
-  grid-template-columns: minmax(0, 1fr) clamp(290px, 27vw, 380px);
+  grid-template-columns: minmax(0, 1fr) 360px;
   grid-template-rows: minmax(0, 1fr);
   gap: clamp(8px, 1.2vw, 16px);
   padding: clamp(8px, 1.2vw, 16px);
 }
 
 .stage, .sidebar { min-inline-size: 0; min-block-size: 0; }
+.map-zoom {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.map-zoom button { min-inline-size: 30px; padding-inline: 7px; }
 .sidebar {
   overflow-y: auto;
   overscroll-behavior-y: contain;

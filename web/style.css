@@ -230,8 +230,9 @@ input[type="range"] {
 
 .canvas-wrap {
   --map-ratio: 1.3333333;
-  display: grid;
-  place-items: center;
+  --map-scale: 1;
+  --map-width: calc(min(100cqw, calc(100cqh * var(--map-ratio))) * var(--map-scale));
+  position: relative;
   container-type: size;
   min-block-size: 0;
   background: #e7eef7;
@@ -239,9 +240,17 @@ input[type="range"] {
   overflow: hidden;
   border: 1px solid #cfdae8;
 }
+.canvas-scroll { position: absolute; inset: 0; overflow: hidden; }
+.canvas-wrap.zoomed .canvas-scroll { overflow: auto; overscroll-behavior: contain; }
+.canvas-inner {
+  display: grid;
+  place-items: center;
+  width: max(100%, var(--map-width));
+  height: max(100%, calc(var(--map-width) / var(--map-ratio)));
+}
 #map {
   display: block;
-  width: min(100cqw, calc(100cqh * var(--map-ratio)));
+  width: var(--map-width);
   height: auto;
   aspect-ratio: var(--map-ratio);
   cursor: crosshair;

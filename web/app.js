@@ -81,9 +81,12 @@
 
   const $ = (selector) => document.querySelector(selector);
   const canvas = $('#map');
-  const canvasWrap = canvas.parentElement;
+  const canvasWrap = canvas.closest('.canvas-wrap');
+  const canvasScroll = $('.canvas-scroll');
   const ctx = canvas.getContext('2d');
   let staticCanvas = null;
+  let runRequest = null;
+  let mapScale = 1;
 
   const keyOf = (x, y) => `${x},${y}`;
   const parseKey = (key) => key.split(',').map(Number);
@@ -142,7 +145,7 @@
     $('#btn-pause').disabled = !S.trace || finished;
     $('#btn-step').disabled = !S.trace || finished;
     $('#map-hint').textContent = S.tool === 'browse'
-      ? '提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制'
+      ? (mapScale > 1 ? '已放大地图，可滚动查看，点比例按钮恢复适配。' : '提示：选择“设起点/设终点”后点击地图；选择“画障碍”后可拖动绘制')
       : S.tool === 'start' ? '点击地图设置起点'
         : S.tool === 'goal' ? '点击地图设置终点'
           : S.tool === 'paint' ? '左键拖动绘制障碍，右键擦除'
@@ -178,6 +181,27 @@
   }
 
   // ---------- Canvas ----------
+  function setMapScale(nextScale) {
+    const scale = Math.max(1, Math.min(nextScale, 3));
+    if (scale === mapScale) return;
+    const viewport = canvasScroll.getBoundingClientRect();
+    const before = canvas.getBoundingClientRect();
+    const centerX = viewport.left + canvasScroll.clientWidth / 2;
+    const centerY = viewport.top + canvasScroll.clientHeight / 2;
+    const fractionX = (centerX - before.left) / before.width;
+    const fractionY = (centerY - before.top) / before.height;
+    mapScale = scale;
+    canvasWrap.style.setProperty('--map-scale', scale);
+    canvasWrap.classList.toggle('zoomed', scale > 1);
+    const after = canvas.getBoundingClientRect();
+    canvasScroll.scrollLeft += after.left + after.width * fractionX - viewport.left - canvasScroll.clientWidth / 2;
+    canvasScroll.scrollTop += after.top + after.height * fractionY - viewport.top - canvasScroll.clientHeight / 2;
+    $('#btn-map-zoom-out').disabled = scale === 1;
+    $('#btn-map-zoom-in').disabled = scale === 3;
+    $('#btn-map-fit').textContent = scale === 1 ? '适配' : Math.round(scale * 100) + '%';
+    updateStatus();
+  }
+
   function resizeCanvas() {
     const maxWidth = 1040;
     const maxHeight = 720;
@@ -309,6 +333,14 @@
     if (staticCanvas) ctx.drawImage(staticCanvas, 0, 0, width, height);
     if (S.mode === 'single') drawSingle();
     else drawMulti();
+    if (window.algorithmLens.holdingDemo(S)) {
+      const [x, y] = S.demo.focus;
+      ctx.beginPath();
+      ctx.arc((x + 0.5) * S.cell, (y + 0.5) * S.cell, S.cell * 0.72, 0, Math.PI * 2);
+      ctx.strokeStyle = '#fff0a8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
   }
 
   function drawSingle() {
@@ -337,7 +369,7 @@
       }
     }
 
-    if (S.replanFlash && performance.now() < S.replanFlash.until) {
+    if (S.replanFlash && (performance.now() < S.replanFlash.until || window.algorithmLens.holdingDemo(S))) {
       drawPath(S.replanFlash.oldPath, 'rgba(120,120,120,0.7)', 2);
       drawPath(S.replanFlash.newPath, COLORS.replan, 4);
     }
@@ -472,6 +504,8 @@
 
   // ---------- Playback ----------
   function resetPlayback() {
+    runRequest?.abort();
+    S.demo = null;
     S.trace = null;
     S.phase = 'idle';
     S.playing = false;
@@ -504,8 +538,9 @@
     updateTimeline();
   }
 
-  function loadTrace(data) {
+  function loadTrace(data, demo) {
     S.trace = data;
+    S.demo = demo;
     S.searchEvents = data.search ? data.search.events : [];
     S.searchIndex = 0;
     S.ticks = data.mode === 'multi' ? data.multi.ticks : data.execution.ticks;
@@ -628,6 +663,7 @@
         showToast('检测到冲突，已暂停', true);
       }
     }
+    window.algorithmLens.pauseAtDemo(S);
   }
 
   function finishRun() {
@@ -673,7 +709,7 @@
         S.tickIndex += 1;
         S.acc -= 1;
         guard += 1;
-        if (S.phase !== 'exec') break;
+        if (!S.playing || S.phase !== 'exec') break;
       }
       if (S.tickIndex >= S.ticks.length && S.phase === 'exec') {
         finishRun();
@@ -706,6 +742,7 @@
     S.playing = !S.playing;
     S.acc = 0;
     updateStatus();
+    updateTimeline();
   }
 
   function updateTimeline() {
@@ -776,12 +813,24 @@
   }
 
   // ---------- Run ----------
-  async function run() {
+  function playDemo(key) {
+    if (!window.algorithmLens.configureDemo(S, key)) return;
+    $('#preset-select').value = 'teacher';
+    setMode(S.mode);
+    resizeCanvas();
+    updateInputs();
+    setTool('browse');
+    run(key);
+  }
+
+  async function run(demoKey) {
     if (S.mode === 'multi' && S.agents.length === 0) {
       showToast('请先添加至少一台 AGV', true);
       return;
     }
     resetPlayback();
+    const request = new AbortController();
+    runRequest = request;
     const body = {
       mode: S.mode,
       algorithm: S.algorithm,
@@ -800,6 +849,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: request.signal,
       });
       const data = await response.json();
       if (!data.ok) {
@@ -807,11 +857,17 @@
         setStatus('待开始');
         return;
       }
-      loadTrace(data);
+      if (request.signal.aborted) return;
+      const demo = demoKey ? window.algorithmLens.demoMoment(data, demoKey) : null;
+      loadTrace(data, demo);
+      if (demoKey && !demo) showToast('这个轨迹没有出现可暂停的演示关键帧', true);
     } catch (error) {
+      if (request.signal.aborted) return;
       console.error(error);
       showToast('无法连接后端，请确认服务已启动', true);
       setStatus('待开始');
+    } finally {
+      if (runRequest === request) runRequest = null;
     }
   }
 
@@ -1218,6 +1274,7 @@
     S.scenarios = data.scenarios;
     S.people.count = data.defaults.people;
     S.people.seed = data.defaults.seed;
+    S.demoPeople = { ...S.people };
     const branching = data.scenarios['同区域分流'];
     S.agents = branching
       ? branching.map((agent) => ({ start: [...agent.start], goal: [...agent.goal] }))
@@ -1247,10 +1304,16 @@
       button.addEventListener('click', () => closeModal(button.dataset.close));
     });
 
-    $('#btn-run').addEventListener('click', run);
+    $('#btn-run').addEventListener('click', () => run());
+    document.querySelectorAll('[data-demo]').forEach((button) => {
+      button.addEventListener('click', () => playDemo(button.dataset.demo));
+    });
     $('#btn-pause').addEventListener('click', togglePause);
     $('#btn-step').addEventListener('click', step);
     $('#btn-reset').addEventListener('click', resetPlayback);
+    $('#btn-map-zoom-out').addEventListener('click', () => setMapScale(mapScale - 0.25));
+    $('#btn-map-fit').addEventListener('click', () => setMapScale(1));
+    $('#btn-map-zoom-in').addEventListener('click', () => setMapScale(mapScale + 0.25));
     $('#btn-compare').addEventListener('click', compare);
     $('#btn-info').addEventListener('click', () => {
       renderInfo();
@@ -1361,7 +1424,8 @@
         document.querySelectorAll('.modal').forEach((modal) => { modal.hidden = true; });
         return;
       }
-      if (editing) return;
+      if (editing || event.target.closest('.algorithm-lens') ||
+          (event.code === 'Space' && event.target.closest('button, a, summary'))) return;
       if (event.code === 'Space') {
         event.preventDefault();
         togglePause();

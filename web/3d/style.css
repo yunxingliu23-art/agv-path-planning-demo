@@ -14,6 +14,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -119,12 +120,27 @@ input:focus, select:focus, button:focus-visible {
 }
 #scene { min-width: 0; min-height: 0; overflow: hidden; }
 #scene canvas { display: block; width: 100%; height: 100%; }
+#scene.picking canvas { cursor: crosshair; }
+.pick-hint {
+  position: absolute;
+  top: 61px;
+  left: 14px;
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: #12263f;
+  color: #fff;
+  pointer-events: none;
+}
+[data-pick][aria-pressed="true"] { background: #e8f0ff; border-color: #7296d5; color: #1d4ed8; }
 
 .view-controls {
   position: absolute;
   top: 14px;
   left: 14px;
   display: flex;
+  flex-wrap: wrap;
+  max-width: calc(100% - 28px);
   gap: 5px;
   padding: 5px;
   border: 1px solid #46617a;
@@ -155,8 +171,9 @@ input:focus, select:focus, button:focus-visible {
 }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; }
-.sw.road { background: #2f5f86; }
+.sw.road { background: #526f79; }
 .sw.obstacle { background: #c76739; }
+.sw.equipment { background: #e5b748; }
 .sw.search { background: #f6b26b; }
 .sw.frontier { background: #75dfdb; }
 .sw.path { background: #4ade80; }
@@ -293,4 +310,7 @@ input:focus, select:focus, button:focus-visible {
 @media (max-width: 700px) {
   .top-actions { width: 100%; }
   .top-actions button, .link-btn { flex: 1 1 auto; text-align: center; }
+}
+@media (max-width: 480px) {
+  .pick-hint { top: 101px; }
 }
