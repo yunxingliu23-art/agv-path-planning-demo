@@ -5,17 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划 · 3D 演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=equipment-1">
-  <link rel="stylesheet" href="../workspace.css?v=map-zoom">
+  <link rel="stylesheet" href="style.css?v=replay">
+  <link rel="stylesheet" href="../workspace.css?v=independent-controls">
   <link rel="stylesheet" href="../algorithm-lens.css?v=demo-2">
   <script type="importmap">
-    { "imports": { "three": "./vendor/three.module.js" } }
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "./viewer.js": "./viewer.js?v=independent-controls",
+        "./models.js": "./models.js?v=map-recovery",
+        "./racking.js": "./racking.js?v=industrial-colors",
+        "./facility.js": "./facility.js?v=industrial-colors",
+        "./equipment.js": "./equipment.js?v=industrial-colors"
+      }
+    }
   </script>
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <div class="logo">3D</div>
     <div>
       <h1>AGV 路径规划 · 3D</h1>
       <p id="subtitle">64 × 48 栅格</p>
@@ -40,6 +48,13 @@
 <main>
   <section class="stage">
     <div id="scene" role="img" aria-label="AGV 仓库三维仿真"></div>
+    <div class="scene-feedback" id="scene-feedback">
+      <p id="scene-message" role="status">正在加载 3D 地图…</p>
+      <div class="scene-recovery" id="scene-recovery" hidden>
+        <button type="button" id="retry-map">重新加载</button>
+        <a class="link-btn" href="/">打开 2D 地图</a>
+      </div>
+    </div>
     <div class="view-controls" role="group" aria-label="相机视角">
       <button id="btn-camera" aria-pressed="true" title="恢复车间全景">全景</button>
       <button id="btn-top" aria-pressed="false">俯视</button>
@@ -62,6 +77,12 @@
       <span><i class="sw person"></i>人员</span>
       <span><i class="sw conflict"></i>冲突</span>
     </div>
+    <div class="replay-controls">
+      <label for="timeline">回放进度</label>
+      <input type="range" id="timeline" min="0" max="0" value="0" title="拖动跳转并暂停，点击继续可恢复播放" disabled>
+      <span id="time-label">待运行</span>
+    </div>
+
     <div class="statusbar">
       <span id="status-text">待开始</span>
       <span id="toast" class="toast" role="status"></span>
@@ -69,6 +90,10 @@
   </section>
 
   <aside class="sidebar" aria-label="仿真设置" tabindex="0">
+    <div class="panel-density">
+      <strong>演示设置</strong>
+      <label class="switch"><input id="compact-settings" type="checkbox" checked> 紧凑</label>
+    </div>
     <details class="card algorithm-lens" id="algorithm-lens" open></details>
     <section class="card">
       <h2>起终点</h2>
@@ -138,11 +163,7 @@
         <input type="range" id="exec-speed" min="1" max="30" value="8">
         <span id="exec-speed-label" class="pill">8 /秒</span>
       </div>
-      <input type="range" id="timeline" min="0" max="0" value="0" disabled>
-      <div class="row spread">
-        <span id="phase-label" class="muted">待开始</span>
-        <span id="time-label" class="muted">0 / 0</span>
-      </div>
+      <p class="hint">场景下方的进度条可回看搜索和行驶。</p>
     </section>
 
     <section class="card">
@@ -156,12 +177,13 @@
       <label class="switch"><input type="checkbox" id="show-safety" checked> AGV 安全圈</label>
       <label class="switch"><input type="checkbox" id="show-trail" checked> AGV 轨迹</label>
       <label class="switch"><input type="checkbox" id="show-search" checked> 搜索热力</label>
-      <p class="hint">左键旋转，滚轮缩放。全景和俯视支持右键平移，运行后可跟拍行人。</p>
+      <p class="hint">标准地图的高位货架集中在原料库和成品库。架间巷道供拣选，AGV 仍沿主通道行驶。</p>
     </section>
   </aside>
 </main>
 
-<script src="../algorithm-lens.js?v=demo-2"></script>
-<script type="module" src="viewer.js?v=map-zoom"></script>
+<script src="../algorithm-lens.js?v=replay"></script>
+<script src="../replay-timeline.js?v=1"></script>
+<script type="module" src="start.js?v=map-recovery"></script>
 </body>
 </html>

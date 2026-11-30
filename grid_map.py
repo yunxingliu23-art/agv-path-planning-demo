@@ -77,7 +77,7 @@ def component(grid, start):
     return seen
 
 def build_preset(name):
-    if name == 'teacher':
+    if name == 'standard':
         return GridMap()
     if name == 'dense':
         grid = GridMap([(6+14*c,5+14*r,14+14*c,13+14*r) for c in range(4) for r in range(3)])

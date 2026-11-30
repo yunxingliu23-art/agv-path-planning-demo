@@ -83,7 +83,7 @@
   }
 
   function configureDemo(state, key) {
-    const preset = state.presets.teacher;
+    const preset = state.presets.standard;
     if (!preset || !state.defaultEndpoints) return false;
     const multi = key === 'whca';
     state.mode = multi ? 'multi' : 'single';
@@ -379,12 +379,17 @@
     update(snapshot);
   }
 
+  function followTimeline() {
+    reviewStep = null;
+    signature = '';
+    lastSearchUpdate = -Infinity;
+  }
+
   searchSlider.addEventListener('input', () => reviewSearch(Number(searchSlider.value)));
   searchPrev.addEventListener('click', () => reviewSearch(Number(searchSlider.value) - 1));
   searchNext.addEventListener('click', () => reviewSearch(Number(searchSlider.value) + 1));
   searchLive.addEventListener('click', () => {
-    reviewStep = null;
-    lastSearchUpdate = -Infinity;
+    followTimeline();
     update(snapshot);
   });
 
@@ -418,5 +423,5 @@
     else if (!snapshot.playing && ['search', 'exec'].includes(snapshot.phase)) document.getElementById('btn-pause').click();
     else update(snapshot);
   });
-  window.algorithmLens = { update, configureDemo, demoMoment, pauseAtDemo, holdingDemo };
+  window.algorithmLens = { update, configureDemo, demoMoment, pauseAtDemo, holdingDemo, followTimeline };
 })();

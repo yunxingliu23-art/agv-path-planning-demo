@@ -139,7 +139,6 @@
     const mode = S.mode === 'single' ? '单 AGV' : '多 AGV';
     const tick = S.mode === 'multi' || S.phase === 'exec' ? ` · tick ${S.currentTick}` : '';
     setStatus(`${mode} · ${algorithmLabel()} · ${PHASE_TEXT[S.phase] || S.phase}${tick}`);
-    $('#phase-label').textContent = PHASE_TEXT[S.phase] || S.phase;
     $('#btn-pause').textContent = S.playing ? '⏸ 暂停' : '▶ 继续';
     const finished = ['done', 'nopath', 'stopped'].includes(S.phase);
     $('#btn-pause').disabled = !S.trace || finished;
@@ -369,7 +368,7 @@
       }
     }
 
-    if (S.replanFlash && (performance.now() < S.replanFlash.until || window.algorithmLens.holdingDemo(S))) {
+    if (S.replanFlash && (S.timelineHold || performance.now() < S.replanFlash.until || window.algorithmLens.holdingDemo(S))) {
       drawPath(S.replanFlash.oldPath, 'rgba(120,120,120,0.7)', 2);
       drawPath(S.replanFlash.newPath, COLORS.replan, 4);
     }
@@ -505,6 +504,7 @@
   // ---------- Playback ----------
   function resetPlayback() {
     runRequest?.abort();
+    S.timelineHold = false;
     S.demo = null;
     S.trace = null;
     S.phase = 'idle';
@@ -539,6 +539,7 @@
   }
 
   function loadTrace(data, demo) {
+    S.timelineHold = false;
     S.trace = data;
     S.demo = demo;
     S.searchEvents = data.search ? data.search.events : [];
@@ -577,7 +578,7 @@
     updateTimeline();
   }
 
-  function applySearchEvent(event) {
+  function applySearchEvent(event, silent = false) {
     if (event.kind === 'expand') {
       const key = keyOf(event.x, event.y);
       S.closed.push([event.x, event.y]);
@@ -601,18 +602,22 @@
       S.current = null;
       S.phase = 'nopath';
       S.playing = false;
-      showToast(event.reason || '未找到路径', true);
+      if (!silent) showToast(event.reason || '未找到路径', true);
     }
   }
 
-  function applyTick(tick) {
+  function applyTick(tick, seeking = false) {
+    if (!seeking && S.timelineHold) {
+      S.timelineHold = false;
+      S.replanFlash = null;
+    }
     S.currentTick = tick.t;
     if (S.mode === 'single') {
       S.position = tick.position || S.position;
       S.peopleCells = tick.people || [];
       if (tick.path) S.path = tick.path;
       if (tick.replans !== undefined) S.replans = tick.replans;
-      if (S.showTrail && S.position) {
+      if (!seeking && S.showTrail && S.position) {
         const last = S.trail[S.trail.length - 1];
         if (!last || last[0] !== S.position[0] || last[1] !== S.position[1]) {
           S.trail.push([...S.position]);
@@ -622,7 +627,7 @@
       if (tick.no_path) {
         S.phase = 'nopath';
         S.playing = false;
-        showToast('动态障碍暂时封闭通道', true);
+        if (!seeking) showToast('动态障碍暂时封闭通道', true);
       }
       if (S.trace && S.trace.execution && S.trace.execution.replans) {
         const replan = S.trace.execution.replans.find((item) => item.t === tick.t);
@@ -632,7 +637,7 @@
             newPath: replan.new_path,
             until: performance.now() + 900,
           };
-          showToast(`重规划：${replan.reason}`, false);
+          if (!seeking) showToast(`重规划：${replan.reason}`, false);
         }
       }
       if (S.position && S.position[0] === S.goal[0] && S.position[1] === S.goal[1]) {
@@ -644,7 +649,7 @@
       S.peopleCells = tick.people || [];
       S.arrived = tick.arrived;
       S.waits = tick.waits;
-      if (S.showTrail) {
+      if (!seeking && S.showTrail) {
         for (const [idText, position] of Object.entries(S.multiPositions)) {
           const id = Number(idText);
           if (!S.multiTrail.has(id)) S.multiTrail.set(id, []);
@@ -660,19 +665,19 @@
       if (S.activeConflicts.length) {
         S.phase = 'stopped';
         S.playing = false;
-        showToast('检测到冲突，已暂停', true);
+        if (!seeking) showToast('检测到冲突，已暂停', true);
       }
     }
-    window.algorithmLens.pauseAtDemo(S);
+    if (!seeking) window.algorithmLens.pauseAtDemo(S);
   }
 
-  function finishRun() {
+  function finishRun(silent = false) {
     if (S.mode === 'multi') {
       const multi = S.trace.multi;
       if (multi.stopped) {
         S.phase = 'stopped';
         if (!S.activeConflicts.length && S.conflicts.length) S.activeConflicts = S.conflicts;
-        showToast(multi.message || '运行已停止', true);
+        if (!silent) showToast(multi.message || '运行已停止', true);
       } else {
         S.phase = 'done';
       }
@@ -747,37 +752,43 @@
 
   function updateTimeline() {
     window.algorithmLens.update(S);
-    const total = S.phase === 'search' ? S.searchEvents.length : S.ticks.length;
-    const index = S.phase === 'search' ? S.searchIndex : S.tickIndex;
-    const timeline = $('#timeline');
-    timeline.max = Math.max(0, total);
-    timeline.value = Math.min(index, total);
-    timeline.disabled = !S.trace || !['exec', 'done', 'stopped'].includes(S.phase) || total === 0;
-    $('#time-label').textContent = `${index} / ${total}`;
+    window.replayTimeline.render(S);
   }
 
-  function rebuildExec(index) {
-    if (!S.trace) return;
+  function seekTimeline({ search, ticks }) {
     S.playing = false;
-    S.phase = 'exec';
+    S.acc = 0;
+    S.timelineHold = true;
+    $('#toast').classList.remove('show');
+    window.algorithmLens.followTimeline();
+    if (search !== S.searchIndex) {
+      S.closed = [];
+      S.open.clear();
+      S.parents.clear();
+      S.current = null;
+      S.expanded = 0;
+      S.peakOpen = 0;
+      for (let index = 0; index < search; index += 1) applySearchEvent(S.searchEvents[index], true);
+    }
+    S.searchIndex = search;
+    S.tickIndex = ticks;
+    S.phase = search < S.searchEvents.length ? 'search' : (S.searchEvents.at(-1)?.kind === 'nopath' ? 'nopath' : 'exec');
     S.position = S.mode === 'single' ? S.trace.start : null;
-    S.peopleCells = S.ticks[0] ? (S.ticks[0].people || []) : [];
-    S.path = S.mode === 'single' ? (S.trace.search.path || []) : [];
+    S.peopleCells = S.ticks[0]?.people || [];
+    S.path = S.phase === 'exec' ? (S.trace.search?.path || []) : [];
     S.replans = 0;
     S.arrived = 0;
     S.waits = 0;
     S.currentTick = 0;
-    S.trail = [];
-    S.multiPositions = S.mode === 'multi' && S.ticks[0] ? (S.ticks[0].positions || {}) : {};
-    S.multiTrail = new Map();
+    const trails = window.replayTimeline.trails(S.ticks, ticks, 240);
+    S.trail = S.mode === 'single' ? (trails.get(0) || []) : [];
+    S.multiPositions = S.ticks[0]?.positions || {};
+    S.multiTrail = trails;
     S.activeConflicts = [];
     S.replanFlash = null;
-    for (let i = 1; i <= index; i += 1) {
-      if (S.ticks[i]) applyTick(S.ticks[i]);
-    }
-    S.tickIndex = index;
-    if (index < S.ticks.length) S.phase = 'exec';
-    else finishRun();
+    if (ticks) applyTick(S.ticks[ticks - 1], true);
+    if (S.demo) S.demo.held = ticks > 0 && S.currentTick >= S.demo.tick;
+    if (S.phase === 'exec' && ticks >= S.ticks.length) finishRun(true);
     updateStatus();
     renderMetrics();
     updateTimeline();
@@ -792,14 +803,13 @@
     }
     if (S.mode === 'single') {
       const search = S.trace.search ? S.trace.search.metrics : {};
-      const execution = S.trace.execution ? S.trace.execution.metrics : {};
       box.innerHTML = `
         <div class="metric"><span>路径代价</span><strong>${fmt(search.cost)}</strong></div>
-        <div class="metric"><span>扩展节点</span><strong>${fmt(S.expanded || search.expanded)}</strong></div>
-        <div class="metric"><span>峰值 open</span><strong>${fmt(S.peakOpen || search.peak_open)}</strong></div>
+        <div class="metric"><span>扩展节点</span><strong>${fmt(S.expanded)}</strong></div>
+        <div class="metric"><span>峰值 open</span><strong>${fmt(S.peakOpen)}</strong></div>
         <div class="metric"><span>搜索耗时</span><strong>${fmt(search.runtime_ms)}<small>ms</small></strong></div>
         <div class="metric"><span>转弯</span><strong>${fmt(search.turns)}</strong></div>
-        <div class="metric"><span>重规划</span><strong>${fmt(S.replans || execution.replans || 0)}</strong></div>`;
+        <div class="metric"><span>重规划</span><strong>${fmt(S.replans)}</strong></div>`;
     } else {
       const multi = S.trace.multi ? S.trace.multi.metrics : {};
       box.innerHTML = `
@@ -815,7 +825,7 @@
   // ---------- Run ----------
   function playDemo(key) {
     if (!window.algorithmLens.configureDemo(S, key)) return;
-    $('#preset-select').value = 'teacher';
+    $('#preset-select').value = 'standard';
     setMode(S.mode);
     resizeCanvas();
     updateInputs();
@@ -987,7 +997,7 @@
         Silver, AIIDE 2005, pp. 117–122；Sharon et al., Artificial Intelligence 219:40–66, 2015；
         Li et al., EECBS, AAAI 2021；Li et al., MAPF-LNS2, AAAI 2022；Okumura, LaCAM, AAAI 2023。
         <br><br>
-        本项目不是提出新算法，而是在经典算法上做面向场景的工程改进；答辩时可把改进点和 SOTA 做定位对比。
+        本项目不是提出新算法，而是在经典算法上做面向场景的工程改进；演示时可把改进点和 SOTA 做定位对比。
       </div>`;
   }
 
@@ -1314,6 +1324,11 @@
     $('#btn-map-zoom-out').addEventListener('click', () => setMapScale(mapScale - 0.25));
     $('#btn-map-fit').addEventListener('click', () => setMapScale(1));
     $('#btn-map-zoom-in').addEventListener('click', () => setMapScale(mapScale + 0.25));
+    canvasScroll.addEventListener('wheel', (event) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.deltaY) return;
+      event.preventDefault();
+      setMapScale(mapScale + (event.deltaY < 0 ? 0.25 : -0.25));
+    }, { passive: false });
     $('#btn-compare').addEventListener('click', compare);
     $('#btn-info').addEventListener('click', () => {
       renderInfo();
@@ -1396,10 +1411,7 @@
     $('#exec-speed').addEventListener('input', (event) => {
       $('#exec-speed-label').textContent = `${event.target.value} /秒`;
     });
-    $('#timeline').addEventListener('input', (event) => {
-      if (!S.trace || !['exec', 'done', 'stopped'].includes(S.phase)) return;
-      rebuildExec(Number(event.target.value));
-    });
+    window.replayTimeline.bind(S, seekTimeline);
 
     $('#show-tree').addEventListener('change', (event) => { S.showTree = event.target.checked; });
     $('#show-safety').addEventListener('change', (event) => { S.showSafety = event.target.checked; });

@@ -14,8 +14,8 @@ def test_bootstrap():
     boot = wr.bootstrap()
     assert (boot['cols'], boot['rows']) == (64, 48)
     assert boot['start'] == [1, 1] and boot['goal'] == [62, 42]
-    assert boot['presets']['teacher']['blocked'] == boot['blocked']
-    assert {'teacher', 'dense', 'open'} <= set(boot['presets'])
+    assert boot['presets']['standard']['blocked'] == boot['blocked']
+    assert {'standard', 'dense', 'open'} <= set(boot['presets'])
     assert {'对向冲突', '十字交叉', '同区域分流'} <= set(boot['scenarios'])
     assert boot['defaults']['people'] == 5
 

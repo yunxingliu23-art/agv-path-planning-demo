@@ -399,7 +399,7 @@ def compare(grid, start, goal):
 def bootstrap():
     default = GridMap()
     presets = {}
-    for name in ('teacher', 'dense', 'open'):
+    for name in ('standard', 'dense', 'open'):
         preset = build_preset(name)
         presets[name] = {
             'cols': preset.COLS,

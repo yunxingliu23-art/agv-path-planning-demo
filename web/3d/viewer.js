@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
-import { makeVehicle, makeWorker, makeWarehouseRacks } from './models.js';
+import { makeVehicle, makeWorker } from './models.js';
+import { makeWarehouseRacks } from './racking.js';
 import { makeFacility } from './facility.js';
 import { makeWorkshopEquipment } from './equipment.js';
 
@@ -48,7 +49,8 @@ const sceneHost = $('#scene');
 
 let renderer, scene, camera, controls, clock;
 let mapGroup, markerGroup, goalGroup;
-let obstacleModels, sun;
+let facility;
+let obstacleModels, obstacleFootprints, sun;
 let equipmentCells = new Set();
 let facilityStations = new Map();
 let inspectedStation = '';
@@ -143,12 +145,12 @@ function initThree() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.98;
+  renderer.toneMappingExposure = 1.065;
   sceneHost.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1726);
-  scene.fog = new THREE.Fog(0x0b1726, 110, 215);
+  scene.background = new THREE.Color(0xececec);
+  scene.fog = new THREE.Fog(0xececec, 110, 215);
 
   camera = new THREE.PerspectiveCamera(45, sceneHost.clientWidth / sceneHost.clientHeight, 0.1, 1300);
 
@@ -159,12 +161,17 @@ function initThree() {
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.target.set(0, 0, 0);
   controls.addEventListener('start', () => { mapViewAdjusted = cameraMode !== 'follow'; });
+  controls.addEventListener('change', updateZoomButtons);
   renderer.domElement.addEventListener('wheel', (event) => {
-    if (event.ctrlKey || event.metaKey) event.stopImmediatePropagation();
-  }, { capture: true, passive: true });
+    if (!(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const delta = THREE.MathUtils.clamp(event.deltaY, -160, 160);
+    if (delta) zoomScene(Math.exp(delta * 0.002));
+  }, { capture: true, passive: false });
 
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x1a2330, 0.95));
-  sun = new THREE.DirectionalLight(0xffffff, 1.9);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x7c7c7c, 1.28));
+  sun = new THREE.DirectionalLight(0xffffff, 1.45);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.camera.left = -50;
@@ -175,7 +182,7 @@ function initThree() {
   sun.shadow.camera.far = 220;
   sun.shadow.bias = -0.0006;
   scene.add(sun);
-  const fill = new THREE.DirectionalLight(0x7fb6ff, 0.5);
+  const fill = new THREE.DirectionalLight(0xf5f5f5, 0.35);
   fill.position.set(-45, 42, -40);
   scene.add(fill);
 
@@ -246,6 +253,13 @@ function zoomScene(factor) {
   controls.update();
   keepActorInView();
   camera.updateMatrixWorld();
+  updateZoomButtons();
+}
+
+function updateZoomButtons() {
+  const distance = camera.position.distanceTo(controls.target);
+  $('#btn-map-zoom-in').disabled = distance <= controls.minDistance + 0.001;
+  $('#btn-map-zoom-out').disabled = distance >= controls.maxDistance - 0.001;
 }
 
 function setDetailView(target, offset, stationId = '') {
@@ -271,6 +285,7 @@ function inspectStation(id) {
   if (!obstacleModels.visible) {
     $('#show-racks').checked = true;
     obstacleModels.visible = true;
+    obstacleFootprints.visible = false;
   }
   const scale = Math.max(station.width, station.depth, 13) / 20 * Math.max(1, 1 / camera.aspect);
   const target = new THREE.Vector3(station.x, 0.7, station.z);
@@ -279,7 +294,11 @@ function inspectStation(id) {
 
 function focusDemoCell(cell) {
   setDetailView(world(cell, 0.35), new THREE.Vector3(3.3, 9.8, 4.8));
+  markDemoCell(cell);
+}
 
+function markDemoCell(cell) {
+  if (demoHighlight) return;
   demoHighlight = new THREE.Mesh(
     new THREE.RingGeometry(0.54, 0.64, 32),
     new THREE.MeshBasicMaterial({ color: 0xffec9c, side: THREE.DoubleSide, toneMapped: false }),
@@ -304,7 +323,7 @@ function obstaclesBlockView(offset) {
     const col = Math.floor(controls.target.x + offset.x * ratio + S.cols / 2);
     const row = Math.floor(controls.target.z + offset.z * ratio + S.rows / 2);
     const key = keyOf(col, row);
-    if (S.blocked.has(key) && height < (equipmentCells.has(key) ? 3.17 : 1.94)) return true;
+    if (S.blocked.has(key) && height < (equipmentCells.has(key) ? 3.17 : 2.76)) return true;
   }
   return false;
 }
@@ -362,6 +381,7 @@ function syncCameraControls() {
   $('#btn-top').setAttribute('aria-pressed', String(cameraMode === 'top'));
   $('#focus-actor').value = followedActor;
   $('#inspect-station').value = inspectedStation;
+  updateZoomButtons();
   markerGroup.visible = goalGroup.visible = cameraMode !== 'follow';
 }
 
@@ -504,17 +524,18 @@ function buildGoals(useTrace = false) {
 function buildMap() {
   clearGroup(mapGroup);
   const span = Math.max(S.cols, S.rows, 20);
-  sun.position.set(span * 0.64, span * 1.25, span * 0.55);
+  sun.position.set(span * 0.39, span * 1.25, span * 0.35);
   const shadowCamera = sun.shadow.camera;
   shadowCamera.left = shadowCamera.bottom = -span * 0.83;
   shadowCamera.right = shadowCamera.top = span * 0.83;
   shadowCamera.far = span * 3;
   shadowCamera.updateProjectionMatrix();
 
-  const teacher = S.presets.teacher;
-  const isTeacher = teacher && S.cols === teacher.cols && S.rows === teacher.rows &&
-    S.blocked.size === teacher.blocked.length && teacher.blocked.every(([x, y]) => S.blocked.has(keyOf(x, y)));
-  mapGroup.add(makeFacility(S.cols, S.rows, isTeacher));
+  const standard = S.presets.standard;
+  const isStandard = standard && S.cols === standard.cols && S.rows === standard.rows &&
+    S.blocked.size === standard.blocked.length && standard.blocked.every(([x, y]) => S.blocked.has(keyOf(x, y)));
+  facility = makeFacility(S.cols, S.rows, isStandard);
+  mapGroup.add(facility);
 
   const points = [];
   for (let x = 0; x <= S.cols; x += 1) {
@@ -527,7 +548,7 @@ function buildMap() {
   gridGeometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   mapGroup.add(new THREE.LineSegments(
     gridGeometry,
-    new THREE.LineBasicMaterial({ color: 0xb5d5e9, transparent: true, opacity: 0.11 }),
+    new THREE.LineBasicMaterial({ color: 0xeeeeee, transparent: true, opacity: 0.075 }),
   ));
 
   const borderPoints = [
@@ -538,20 +559,24 @@ function buildMap() {
   borderGeometry.setAttribute('position', new THREE.Float32BufferAttribute(borderPoints, 3));
   mapGroup.add(new THREE.Line(
     borderGeometry,
-    new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 }),
+    new THREE.LineBasicMaterial({ color: 0x7a7a7a, transparent: true, opacity: 0.55 }),
   ));
 
   const { equipment, pads, excluded, stations } = makeWorkshopEquipment(S.cols, S.rows, S.blocked);
   equipmentCells = excluded;
-  facilityStations = stations;
   const rackCells = new Set([...S.blocked].filter((cell) => !equipmentCells.has(cell)));
-  const { footprint, racks } = makeWarehouseRacks(S.cols, S.rows, rackCells);
+  const { footprint, racks, storageView, storageStations } = makeWarehouseRacks(S.cols, S.rows, rackCells);
+  facilityStations = new Map([...storageStations, ...stations]);
+  if (!storageStations.size && storageView) facilityStations.set('storage', storageView);
   obstacleModels = new THREE.Group();
   obstacleModels.add(racks, equipment);
   obstacleModels.visible = $('#show-racks').checked;
-  mapGroup.add(footprint, pads, obstacleModels);
+  obstacleFootprints = new THREE.Group();
+  obstacleFootprints.add(footprint, pads);
+  obstacleFootprints.visible = !obstacleModels.visible;
+  mapGroup.add(obstacleFootprints, obstacleModels);
   const stationPicker = $('#inspect-station');
-  const options = [...stations].map(([id, station]) => new Option(station.name, id));
+  const options = [...facilityStations].map(([id, station]) => new Option(station.name, id));
   stationPicker.replaceChildren(new Option('设备近看', ''), ...options);
   stationPicker.hidden = !options.length;
   stationPicker.value = inspectedStation;
@@ -941,6 +966,7 @@ function clearDynamic() {
 function resetPlayback() {
   runRequest?.abort();
   setPicking(null);
+  S.timelineHold = false;
   S.demo = null;
   clearDynamic();
   S.trace = null;
@@ -1023,6 +1049,7 @@ async function run(demoKey) {
 
 function loadTrace(data, demo) {
   clearDynamic();
+  S.timelineHold = false;
   S.trace = data;
   S.demo = demo;
   S.mode = data.mode;
@@ -1072,7 +1099,7 @@ function loadTrace(data, demo) {
   updateTimeline();
 }
 
-function applySearchEvent(event) {
+function applySearchEvent(event, silent = false) {
   if (event.kind === 'expand') {
     S.expanded += 1;
     applyExpand(event);
@@ -1089,11 +1116,15 @@ function applySearchEvent(event) {
     S.phase = 'nopath';
     S.playing = false;
     setPath([]);
-    toast(event.reason || '未找到路径', true);
+    if (!silent) toast(event.reason || '未找到路径', true);
   }
 }
 
-function applyTick(tick, duration = 0) {
+function applyTick(tick, duration = 0, seeking = false) {
+  if (!seeking && S.timelineHold) {
+    S.timelineHold = false;
+    clearReplanFlash();
+  }
   S.currentTick = tick.t;
   if (S.mode === 'single') {
     updateAGV(0, tick.position, duration);
@@ -1105,14 +1136,14 @@ function applyTick(tick, duration = 0) {
       const replan = S.trace.execution.replans.find((item) => item.t === tick.t);
       if (replan) {
         setReplanFlash(replan.old_path, replan.new_path);
-        toast(`重规划：${replan.reason}`, false);
+        if (!seeking) toast(`重规划：${replan.reason}`, false);
       }
     }
     updateTrails();
     if (tick.no_path) {
       S.phase = 'nopath';
       S.playing = false;
-      toast('动态障碍暂时封闭通道', true);
+      if (!seeking) toast('动态障碍暂时封闭通道', true);
     }
     if (tick.position[0] === S.goal[0] && tick.position[1] === S.goal[1]) {
       S.phase = 'done';
@@ -1133,18 +1164,18 @@ function applyTick(tick, duration = 0) {
     if (conflicts.length) {
       S.phase = 'stopped';
       S.playing = false;
-      toast('检测到冲突，已暂停', true);
+      if (!seeking) toast('检测到冲突，已暂停', true);
     }
   }
-  if (window.algorithmLens.pauseAtDemo(S)) focusDemoCell(S.demo.focus);
+  if (!seeking && window.algorithmLens.pauseAtDemo(S)) focusDemoCell(S.demo.focus);
 }
 
-function finishRun() {
+function finishRun(silent = false) {
   if (S.mode === 'multi') {
     const multi = S.trace.multi;
     if (multi.stopped) {
       S.phase = 'stopped';
-      toast(multi.message || '运行已停止', true);
+      if (!silent) toast(multi.message || '运行已停止', true);
     } else {
       S.phase = 'done';
     }
@@ -1223,7 +1254,6 @@ function updateStatus() {
     : ({ dijkstra: 'Dijkstra', astar: 'A*', dstarlite: 'D* Lite' }[S.algorithm] || 'A*');
   const tickText = S.mode === 'multi' || S.phase === 'exec' ? ` · tick ${S.currentTick}` : '';
   setStatus(`${modeText} · ${algorithmText} · ${PHASE_TEXT[S.phase] || S.phase}${tickText}`);
-  $('#phase-label').textContent = PHASE_TEXT[S.phase] || S.phase;
   $('#btn-pause').textContent = S.playing ? '⏸ 暂停' : '▶ 继续';
   const finished = ['done', 'nopath', 'stopped'].includes(S.phase);
   $('#btn-pause').disabled = !S.trace || finished;
@@ -1236,13 +1266,70 @@ function setStatus(text) {
 
 function updateTimeline() {
   window.algorithmLens.update(S);
-  const total = S.phase === 'search' ? S.searchEvents.length : S.ticks.length;
-  const index = S.phase === 'search' ? S.searchIndex : S.tickIndex;
-  const timeline = $('#timeline');
-  timeline.max = Math.max(0, total);
-  timeline.value = Math.min(index, total);
-  timeline.disabled = true;
-  $('#time-label').textContent = `${index} / ${total}`;
+  window.replayTimeline.render(S);
+}
+
+function restoreActor(actor, cell, previous) {
+  if (!actor || !cell) return;
+  settleActor(actor);
+  actor.position.copy(world(cell));
+  actor.userData.model.rotation.y = previous
+    ? Math.atan2(cell[0] - previous[0], cell[1] - previous[1]) : 0;
+}
+
+function seekTimeline({ search, ticks }) {
+  S.playing = false;
+  S.acc = 0;
+  S.timelineHold = true;
+  $('#toast').classList.remove('show');
+  clearReplanFlash();
+  window.algorithmLens.followTimeline();
+  if (search !== S.searchIndex) {
+    S.expanded = 0;
+    if (tileMesh) tileMesh.count = 0;
+    if (currentTile) currentTile.visible = false;
+    frontier.clear();
+    frontierDirty = true;
+    for (let index = 0; index < search; index += 1) applySearchEvent(S.searchEvents[index], true);
+  }
+  S.searchIndex = search;
+  S.tickIndex = ticks;
+  S.phase = search < S.searchEvents.length ? 'search' : (S.searchEvents.at(-1)?.kind === 'nopath' ? 'nopath' : 'exec');
+  if (currentTile && S.phase !== 'search') currentTile.visible = false;
+  setPath(S.phase === 'exec' ? S.trace.search?.path : []);
+  S.currentTick = S.replans = S.arrived = S.waits = 0;
+  S.trailHistory = window.replayTimeline.trails(S.ticks, ticks, 260);
+  const selected = S.ticks[Math.max(0, ticks - 1)];
+  if (ticks) {
+    applyTick(selected, 0, true);
+  } else {
+    updatePeople(selected?.people || []);
+    setConflicts([]);
+    updateTrails();
+  }
+  const positions = S.mode === 'multi' ? selected?.positions : { 0: selected?.position || S.start };
+  for (const [id, actor] of agvObjects) restoreActor(actor, positions?.[id], S.trailHistory.get(id)?.at(-2));
+  peopleMeshes.forEach((actor, index) => {
+    const cell = selected?.people?.[index];
+    if (!cell) return;
+    let previous = null;
+    for (let frame = ticks - 2; frame >= 0; frame -= 1) {
+      const candidate = S.ticks[frame].people?.[index];
+      if (candidate && (candidate[0] !== cell[0] || candidate[1] !== cell[1])) {
+        previous = candidate;
+        break;
+      }
+    }
+    restoreActor(actor, cell, previous);
+  });
+  if (S.demo) {
+    S.demo.held = ticks > 0 && S.currentTick >= S.demo.tick;
+    if (window.algorithmLens.holdingDemo(S)) markDemoCell(S.demo.focus);
+  }
+  if (S.phase === 'exec' && ticks >= S.ticks.length) finishRun(true);
+  updateStatus();
+  renderMetrics();
+  updateTimeline();
 }
 
 function renderMetrics() {
@@ -1253,14 +1340,13 @@ function renderMetrics() {
   }
   if (S.mode === 'single') {
     const search = S.trace.search ? S.trace.search.metrics : {};
-    const execution = S.trace.execution ? S.trace.execution.metrics : {};
     box.innerHTML = `
       <div class="metric"><span>路径代价</span><strong>${fmt(search.cost)}</strong></div>
-      <div class="metric"><span>扩展节点</span><strong>${fmt(S.expanded || search.expanded)}</strong></div>
+      <div class="metric"><span>扩展节点</span><strong>${fmt(S.expanded)}</strong></div>
       <div class="metric"><span>峰值 open</span><strong>${fmt(search.peak_open)}</strong></div>
       <div class="metric"><span>搜索耗时</span><strong>${fmt(search.runtime_ms)}<small>ms</small></strong></div>
       <div class="metric"><span>转弯</span><strong>${fmt(search.turns)}</strong></div>
-      <div class="metric"><span>重规划</span><strong>${fmt(S.replans || execution.replans || 0)}</strong></div>`;
+      <div class="metric"><span>重规划</span><strong>${fmt(S.replans)}</strong></div>`;
   } else {
     const multi = S.trace.multi ? S.trace.multi.metrics : {};
     box.innerHTML = `
@@ -1519,13 +1605,15 @@ function bindEvents() {
     S.showSearch = event.target.checked;
     if (tileMesh) tileMesh.visible = S.showSearch;
     if (frontierMesh) frontierMesh.visible = S.showSearch;
-    if (currentTile) currentTile.visible = S.showSearch;
+    if (currentTile) currentTile.visible = S.showSearch && S.phase === 'search' && S.expanded > 0;
   });
   $('#show-racks').addEventListener('change', (event) => {
     if (!obstacleModels) return;
     obstacleModels.visible = event.target.checked;
+    obstacleFootprints.visible = !obstacleModels.visible;
     if (!event.target.checked && inspectedStation) resetCamera();
   });
+  window.replayTimeline.bind(S, seekTimeline);
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && picking) return setPicking(null);
@@ -1547,7 +1635,9 @@ function bindEvents() {
 }
 
 async function bootstrap() {
-  const boot = await fetch('/api/bootstrap').then((response) => response.json());
+  const response = await fetch('/api/bootstrap', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+  if (!response.ok) throw new Error('地图接口返回 HTTP ' + response.status);
+  const boot = await response.json();
   S.presets = boot.presets;
   S.scenarios = boot.scenarios;
   S.defaultEndpoints = { start: boot.start, goal: boot.goal };
@@ -1584,7 +1674,7 @@ async function bootstrap() {
   if (S.mode === 'multi') S.algorithm = 'whca';
   if (S.mode === 'single' && S.algorithm === 'whca') S.algorithm = 'astar';
   updateInputs();
-  $('#map-source').textContent = (payload ? '2D 页面地图' : '老师照片预设')
+  $('#map-source').textContent = (payload ? '2D 页面地图' : '参考示意图')
     + ' · ' + S.blocked.size + ' 个障碍格 · ' + (S.cols * S.rows - S.blocked.size) + ' 个可通行格';
   buildMap();
   resetCamera();
@@ -1600,24 +1690,19 @@ function animate() {
   followActor();
   controls.update();
   keepActorInView();
+  facility?.userData.orientShell?.(camera.position, controls.target);
   const holding = window.algorithmLens.holdingDemo(S);
-  if (replanUntil && performance.now() > replanUntil && !holding) clearReplanFlash();
+  if (replanUntil && performance.now() > replanUntil && !holding && !S.timelineHold) clearReplanFlash();
   if (demoHighlight) demoHighlight.visible = holding;
   if (tileMesh) tileMesh.visible = S.showSearch && !holding;
   renderer.render(scene, camera);
 }
 
-async function init() {
+export async function init() {
   initThree();
+  await bootstrap();
   bindEvents();
-  try {
-    await bootstrap();
-  } catch (error) {
-    console.error(error);
-    toast('无法加载后端数据，请确认服务已启动', true);
-  }
   animate();
 }
 
-document.addEventListener('DOMContentLoaded', init);
 window.__agv3d = { S, resetCamera, run };

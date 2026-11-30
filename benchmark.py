@@ -22,7 +22,7 @@ def run_benchmark(output=None):
     from algorithms.dijkstra import dijkstra
     from algorithms.astar import astar
     from algorithms.dstarlite import dstarlite
-    maps = [('teacher',len(GridMap().blocked)/3072,GridMap(),sorted(component(GridMap(),(1,1))))]
+    maps = [('standard',len(GridMap().blocked)/3072,GridMap(),sorted(component(GridMap(),(1,1))))]
     for i in range(20):
         density = [.3,.4,.5][i%3]
         grid,cells = random_map(SEED+i,density)

@@ -55,7 +55,7 @@ class App:
         pygame.init()
         self.screen = pygame.display.set_mode(WINDOW)
         pygame.display.set_caption('AGV 栅格路径规划与多车协同演示系统')
-        self.grid,self.preset,self.running = GridMap(),'teacher',True
+        self.grid,self.preset,self.running = GridMap(),'standard',True
         self.mode,self.algorithm = Mode.SINGLE,'A*'
         self.start,self.goal = DEFAULT_START_CELL,DEFAULT_GOAL_CELL
         self.edit_mode,self.modal,self.focused = None,None,None
@@ -86,7 +86,7 @@ class App:
             self.button(key,(968,y,212,30),text,lambda k=key:self.set_edit(k))
         for i,(key,text,callback) in enumerate([
             ('paint','画障碍',lambda:self.set_edit('paint')),('erase','擦除',lambda:self.set_edit('erase')),
-            ('restore','恢复默认',lambda:self.change_map('teacher')),('preset','预设：老师',self.cycle_map)]):
+            ('restore','恢复默认',lambda:self.change_map('standard')),('preset','预设：标准',self.cycle_map)]):
             self.button(key,(680+i*126,260,118,30),text,callback)
         for i,(key,text,callback) in enumerate([
             ('start_run','开始',self.start_run),('pause','暂停',self.pause),
@@ -245,7 +245,7 @@ class App:
         self.reset_run()
 
     def cycle_map(self):
-        names = ['teacher','dense','open']
+        names = ['standard','dense','open']
         self.change_map(names[(names.index(self.preset)+1)%3])
 
     def reset_run(self):
@@ -627,7 +627,7 @@ class App:
         label(self.screen,'终点（行,列）' if self.mode==Mode.SINGLE else '车1终点（行,列）',(680,220),13)
         self.buttons['single'].active = self.mode==Mode.SINGLE
         self.buttons['multi'].active = self.mode==Mode.MULTI
-        self.buttons['preset'].text = '预设：'+{'teacher':'老师','dense':'密集','open':'开阔'}[self.preset]
+        self.buttons['preset'].text = '预设：'+{'standard':'标准','dense':'密集','open':'开阔'}[self.preset]
         for name in ['Dijkstra','A*','D* Lite','WHCA*']:
             self.buttons[name].enabled = (name=='WHCA*') == (self.mode==Mode.MULTI)
             self.buttons[name].active = name==self.algorithm

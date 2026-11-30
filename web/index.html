@@ -5,14 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AGV 路径规划与协同演示</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=map-zoom">
-  <link rel="stylesheet" href="workspace.css?v=map-zoom">
+  <link rel="stylesheet" href="style.css?v=replay">
+  <link rel="stylesheet" href="workspace.css?v=independent-controls">
   <link rel="stylesheet" href="algorithm-lens.css?v=demo-2">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <div class="logo">AGV</div>
     <div>
       <h1>路径规划与协同演示</h1>
       <p id="subtitle">64 × 48 栅格 · 照片比例通道</p>
@@ -60,7 +59,7 @@
         </div>
         <span class="sep"></span>
         <select id="preset-select" title="预设地图">
-          <option value="teacher">老师地图</option>
+          <option value="standard">标准地图</option>
           <option value="dense">密集货架</option>
           <option value="open">开阔场地</option>
         </select>
@@ -92,6 +91,12 @@
       <span><i class="sw conflict"></i>冲突</span>
     </div>
 
+    <div class="replay-controls">
+      <label for="timeline">回放进度</label>
+      <input type="range" id="timeline" min="0" max="0" value="0" title="拖动跳转并暂停，点击继续可恢复播放" disabled>
+      <span id="time-label">待运行</span>
+    </div>
+
     <div class="statusbar">
       <span id="status-text">待开始</span>
       <span id="toast" class="toast" role="status"></span>
@@ -99,6 +104,10 @@
   </section>
 
   <aside class="sidebar" aria-label="仿真设置" tabindex="0">
+    <div class="panel-density">
+      <strong>演示设置</strong>
+      <label class="switch"><input id="compact-settings" type="checkbox" checked> 紧凑</label>
+    </div>
     <details class="card algorithm-lens" id="algorithm-lens" open></details>
     <section class="card" id="card-endpoints">
       <h2>起终点</h2>
@@ -162,12 +171,7 @@
         <input type="range" id="exec-speed" min="1" max="30" value="6">
         <span id="exec-speed-label" class="pill">6 /秒</span>
       </div>
-      <input type="range" id="timeline" min="0" max="0" value="0" disabled>
-      <div class="row spread">
-        <span id="phase-label" class="muted">待开始</span>
-        <span id="time-label" class="muted">0 / 0</span>
-      </div>
-      <p class="hint">执行阶段可拖动时间轴回看；空格暂停/继续，N 单步，R 重置。</p>
+      <p class="hint">场景下方的进度条可回看搜索和行驶。空格暂停/继续，N 单步，R 重置。</p>
     </section>
 
     <section class="card" id="card-metrics">
@@ -198,7 +202,8 @@
   </div>
 </div>
 
-<script src="algorithm-lens.js?v=demo-2"></script>
-<script src="app.js?v=map-zoom"></script>
+<script src="algorithm-lens.js?v=replay"></script>
+<script src="replay-timeline.js?v=1"></script>
+<script src="app.js?v=independent-controls"></script>
 </body>
 </html>
