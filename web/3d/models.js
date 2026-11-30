@@ -86,14 +86,15 @@ export function makeVehicle(color) {
   return vehicle;
 }
 
-export function makeWorker(index) {
+export function makeWorker(index, vestColor = 0xffa833, helmetColor = 0xffdf64) {
   const worker = new THREE.Group();
+  worker.scale.setScalar(1.38);
   const skin = steel([0xc99068, 0xab755a, 0xe3af83][index % 3], 0);
-  const vest = steel(0xffa833, 0);
+  const vest = steel(vestColor, 0);
   const clothing = steel(0x364f66, 0);
   const boots = steel(0x202b36, 0);
   const stripe = steel(0xe1edf0, 0.1);
-  const helmet = steel(0xffdf64, 0.06);
+  const helmet = steel(helmetColor, 0.06);
 
   put(worker, new THREE.CapsuleGeometry(0.116, 0.19, 4, 10), vest, 0, 0.72, 0);
   box(worker, clothing, 0, 0.523, 0, 0.199, 0.085, 0.151);
@@ -134,104 +135,9 @@ export function makeWorker(index) {
     arms[0].rotation.x = -stride * 0.72;
     arms[1].rotation.x = stride * 0.72;
   };
+  worker.userData.standAtBench = () => {
+    arms[0].rotation.x = -0.58;
+    arms[1].rotation.x = -0.29;
+  };
   return worker;
-}
-
-function rackBays(cols, rows, blocked) {
-  const remaining = new Set(blocked);
-  const bays = [];
-  const maxWidth = blocked.size > 5000 ? 6 : 4;
-  const maxDepth = blocked.size > 5000 ? 3 : 2;
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
-      if (!remaining.has(`${col},${row}`)) continue;
-      let width = 1;
-      let depth = 1;
-      while (width < maxWidth && remaining.has(`${col + width},${row}`)) width += 1;
-      while (depth < maxDepth) {
-        let run = 0;
-        while (run < width && remaining.has(`${col + run},${row + depth}`)) run += 1;
-        if (run < width) break;
-        depth += 1;
-      }
-      for (let y = row; y < row + depth; y += 1) {
-        for (let x = col; x < col + width; x += 1) remaining.delete(`${x},${y}`);
-      }
-      bays.push({ x: col - cols / 2 + width / 2, z: row - rows / 2 + depth / 2, width, depth, variation: col * 13 + row * 19 });
-    }
-  }
-  return bays;
-}
-
-export function makeWarehouseRacks(cols, rows, blocked) {
-  const racks = new THREE.Group();
-  const batches = new Map();
-  const footprintColor = 0x74474a;
-  const frame = 0x3f5265;
-  const rail = 0xc76739;
-  const deck = 0x607286;
-  const cartonColors = [0xcb985b, 0xd9af75, 0xb77d46, 0x497c8d];
-
-  function part(color, x, y, z, width, height, depth, tilt = 0) {
-    if (!batches.has(color)) batches.set(color, []);
-    batches.get(color).push([x, y, z, width, height, depth, tilt]);
-  }
-
-  for (const bay of rackBays(cols, rows, blocked)) {
-    const { x, z, width, depth, variation } = bay;
-    const halfWidth = width / 2 - 0.105;
-    const halfDepth = depth / 2 - 0.105;
-    part(footprintColor, x, 0.013, z, width, 0.026, depth);
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) {
-        part(frame, x + side * halfWidth, 0.88, z + end * halfDepth, 0.087, 1.7, 0.087);
-        part(rail, x + side * halfWidth, 0.17, z + end * halfDepth, 0.124, 0.28, 0.124);
-      }
-      const diagonalHeight = 0.51;
-      const span = halfDepth * 2;
-      const length = Math.hypot(span, diagonalHeight);
-      const tilt = Math.atan2(diagonalHeight, span);
-      part(frame, x + side * halfWidth, 0.5, z, 0.043, 0.048, length, tilt);
-      part(frame, x + side * halfWidth, 1.03, z, 0.043, 0.048, length, -tilt);
-    }
-    for (const [tier, height] of [0.26, 0.86, 1.46].entries()) {
-      part(deck, x, height, z, halfWidth * 2, 0.046, halfDepth * 2);
-      for (const end of [-1, 1]) {
-        part(rail, x, height - 0.021, z + end * halfDepth, halfWidth * 2, 0.082, 0.066);
-      }
-      const slots = Math.max(1, Math.ceil(width / 1.35));
-      for (let slot = 0; slot < slots; slot += 1) {
-        const style = variation + tier * 3 + slot;
-        if (style % 7 < 1 || (tier === 2 && style % 3 === 0)) continue;
-        const cargoX = x + (slot + 0.5 - slots / 2) * (halfWidth * 2 / slots);
-        const cargoDepth = Math.min(1.2, depth * 0.59);
-        const cargoWidth = halfWidth * 1.47 / slots;
-        const cargoHeight = 0.22 + (style % 4) * 0.063;
-        const base = height + 0.059;
-        part(0x785639, cargoX, height + 0.041, z, cargoWidth + 0.058, 0.036, cargoDepth + 0.05);
-        part(cartonColors[style % 4], cargoX, base + cargoHeight / 2, z, cargoWidth, cargoHeight, cargoDepth);
-        part(0xe0c79d, cargoX, base + cargoHeight + 0.004, z, 0.066, 0.008, cargoDepth);
-        part(0xf1e2c3, cargoX + cargoWidth * 0.19, base + cargoHeight * 0.64, z + cargoDepth / 2, 0.13, 0.065, 0.009);
-      }
-    }
-  }
-
-  const footprint = new THREE.Group();
-  const transform = new THREE.Object3D();
-  for (const [color, parts] of batches) {
-    const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), steel(color), parts.length);
-    const isFootprint = color === footprintColor;
-    parts.forEach(([x, y, z, width, height, depth, tilt], index) => {
-      transform.position.set(x, y, z);
-      transform.rotation.x = tilt;
-      transform.scale.set(width, height, depth);
-      transform.updateMatrix();
-      mesh.setMatrixAt(index, transform.matrix);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.castShadow = !isFootprint;
-    mesh.receiveShadow = true;
-    (isFootprint ? footprint : racks).add(mesh);
-  }
-  return { footprint, racks };
 }

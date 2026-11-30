@@ -1,17 +1,4 @@
 :root {
-  --bg: #eef2f7;
-  --card: #ffffff;
-  --ink: #172033;
-  --muted: #6b7a90;
-  --line: #d9e1ec;
-  --blue: #2563eb;
-  --blue-2: #1d4ed8;
-  --navy: #12263f;
-  --navy-2: #1d3552;
-  --green: #0f9d58;
-  --red: #d93025;
-  --orange: #f08c00;
-  --shadow: 0 10px 30px rgba(18, 38, 63, 0.08);
   --radius: 14px;
 }
 
@@ -41,7 +28,7 @@ button {
   transition: background .15s, border-color .15s, color .15s, transform .05s;
   white-space: nowrap;
 }
-button:hover { border-color: #b9c7da; background: #f8fafc; }
+button:hover { border-color: var(--blue-border); background: var(--blue-soft); }
 button:active { transform: translateY(1px); }
 button:disabled { opacity: .45; cursor: not-allowed; }
 
@@ -77,9 +64,6 @@ input[type="range"] {
   gap: 18px;
   flex-wrap: wrap;
   padding: 12px 20px;
-  background: var(--navy);
-  color: #fff;
-  box-shadow: 0 4px 18px rgba(10, 22, 40, .2);
 }
 
 .brand {
@@ -88,17 +72,6 @@ input[type="range"] {
   gap: 12px;
   min-width: 240px;
 }
-.logo {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-weight: 800;
-  letter-spacing: .5px;
-  background: linear-gradient(135deg, #3b82f6, #22c55e);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.25);
-}
 .brand h1 {
   margin: 0;
   font-size: 17px;
@@ -106,7 +79,6 @@ input[type="range"] {
 }
 .brand p {
   margin: 2px 0 0;
-  color: #a9bad0;
   font-size: 11px;
 }
 
@@ -114,19 +86,19 @@ input[type="range"] {
   display: inline-flex;
   padding: 3px;
   border-radius: 10px;
-  background: var(--navy-2);
+  background: var(--blue-surface);
   gap: 3px;
 }
 .segmented button {
   border: 0;
   background: transparent;
-  color: #b9c9dd;
+  color: var(--muted);
   padding: 7px 14px;
   border-radius: 8px;
 }
 .segmented button.active {
   background: #fff;
-  color: var(--navy);
+  color: var(--blue-2);
   font-weight: 700;
 }
 
@@ -138,18 +110,14 @@ input[type="range"] {
 .algo-tabs button {
   border: 0;
   background: transparent;
-  color: #b9c9dd;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   padding: 8px 10px;
 }
 .algo-tabs button.active {
-  color: #fff;
-  border-bottom-color: #60a5fa;
   font-weight: 700;
 }
 .algo-tabs button:disabled {
-  color: #5f7188;
   cursor: not-allowed;
 }
 
@@ -159,18 +127,6 @@ input[type="range"] {
   margin-left: auto;
   flex-wrap: wrap;
 }
-.top-actions button {
-  background: rgba(255,255,255,.08);
-  border-color: rgba(255,255,255,.18);
-  color: #eaf2ff;
-}
-.top-actions button:hover { background: rgba(255,255,255,.16); }
-.top-actions button.primary {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: #fff;
-}
-
 .card {
   background: var(--card);
   border-radius: var(--radius);
@@ -180,7 +136,7 @@ input[type="range"] {
 
 .stage {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto auto;
 }
 
 .stage-head {
@@ -210,7 +166,7 @@ input[type="range"] {
   flex-wrap: wrap;
   padding: 3px;
   gap: 3px;
-  background: #f1f5f9;
+  background: var(--blue-soft);
   border-radius: 10px;
 }
 .tool-group .tool {
@@ -235,10 +191,10 @@ input[type="range"] {
   position: relative;
   container-type: size;
   min-block-size: 0;
-  background: #e7eef7;
+  background: var(--blue-soft);
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid #cfdae8;
+  border: 1px solid var(--line);
 }
 .canvas-scroll { position: absolute; inset: 0; overflow: hidden; }
 .canvas-wrap.zoomed .canvas-scroll { overflow: auto; overscroll-behavior: contain; }
@@ -357,8 +313,8 @@ input[type="range"] {
   min-width: 58px;
   padding: 3px 7px;
   border-radius: 999px;
-  background: #eef4ff;
-  color: #2c4a7c;
+  background: var(--blue-soft);
+  color: var(--blue-2);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
@@ -400,8 +356,8 @@ input[type="range"] {
   gap: 7px;
 }
 .metric {
-  background: #f7f9fc;
-  border: 1px solid #e8eef6;
+  background: #f2f8fc;
+  border: 1px solid #dcecf6;
   border-radius: 10px;
   padding: 8px 9px;
   min-height: 52px;
@@ -513,7 +469,7 @@ td { font-size: 13px; }
 .refs { margin-top: 14px; color: #42526b; font-size: 12px; line-height: 1.8; }
 
 @media (max-width: 880px), (max-height: 540px) {
-  .stage { grid-template-rows: auto auto auto auto auto; }
+  .stage { grid-template-rows: auto auto auto auto auto auto; }
   .canvas-wrap { block-size: clamp(180px, 62dvh, 600px); }
   .brand { min-width: 0; }
 }

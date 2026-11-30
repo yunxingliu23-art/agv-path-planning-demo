@@ -90,4 +90,13 @@ def compare(req: CompareReq):
         return JSONResponse({'ok': False, 'error': str(error)}, status_code=400)
 
 
-app.mount('/', StaticFiles(directory=WEB_DIR, html=True), name='web')
+class WebAssets(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        asset = Path(path)
+        if asset.suffix.lower() in ('', '.html', '.js', '.css') and asset.parts[:2] != ('3d', 'vendor'):
+            response.headers['Cache-Control'] = 'no-cache'
+        return response
+
+
+app.mount('/', WebAssets(directory=WEB_DIR, html=True), name='web')
